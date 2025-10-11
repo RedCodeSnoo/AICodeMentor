@@ -5,11 +5,11 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
-@Path("test")
+@Path("/test")
 public class Test {
 
-    @GET
-    public static String hello() {
-        return "Hello AICodeMentor!";
-    }
+  @GET
+  public static String hello() {
+    return "Hello AICodeMentor!";
+  }
 }

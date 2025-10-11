@@ -4,7 +4,7 @@
              xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_1.xsd"
              version="3.1">
 
-    <persistence-unit name="pu1" transaction-type="JTA">
+    <persistence-unit name="aicodementorPU" transaction-type="JTA">
         <jta-data-source>ds1</jta-data-source>
         <properties>
             <property name="hibernate.dialect" value="org.hibernate.community.dialect.HSQLDialect"/>
