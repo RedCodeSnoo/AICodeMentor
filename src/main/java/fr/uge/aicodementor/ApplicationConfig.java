@@ -1,0 +1,21 @@
+package fr.uge.aicodementor;
+
+import jakarta.ws.rs.ApplicationPath;
+import jakarta.ws.rs.core.Application;
+import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.openapi.annotations.OpenAPIDefinition;
+import org.eclipse.microprofile.openapi.annotations.info.Info;
+import org.eclipse.microprofile.openapi.annotations.servers.Server;
+
+@ApplicationScoped
+@ApplicationPath("/")
+@OpenAPIDefinition(
+  info = @Info(
+    title = "AICodeMentor API",
+    version = "1.0.0",
+    description = "API pour AICodeMentor"
+  ),
+  servers = @Server(url = "http://localhost:7001")
+)
+public class ApplicationConfig extends Application {
+}
