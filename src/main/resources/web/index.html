@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <title>Mini Front Person</title>
+    <script>
+        async function chargerPersonnes() {
+            const res = await fetch("/person");
+            if (!res.ok) {
+                alert("❌ Erreur de chargement (" + res.status + ")");
+                return;
+            }
+            const personnes = await res.json();
+            const tbody = document.getElementById("liste");
+            tbody.innerHTML = ""; // on vide la table
+
+            personnes.forEach(p => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${p.id ?? ""}</td>
+                    <td>${p.nom}</td>
+                    <td>${p.prenom}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        async function ajouterPersonne() {
+            const nom = document.getElementById("nom").value;
+            const prenom = document.getElementById("prenom").value;
+
+            const res = await fetch("/person", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"   // ✅ très important
+                },
+                body: JSON.stringify({ "nom": nom, "prenom":prenom })   // ✅ doit être un JSON pur
+            });
+
+            if (!res.ok) {
+                alert("❌ Erreur " + res.status + " : " + res.statusText);
+                return;
+            }
+
+            alert("✅ Personne ajoutée !");
+            await chargerPersonnes();
+        }
+    </script>
+
+</head>
+<body>
+<h1>📋 Gestion des personnes</h1>
+
+<div>
+    <label>Nom: <input type="text" id="nom" /></label>
+    <label>Prénom: <input type="text" id="prenom" /></label>
+    <button onclick="ajouterPersonne()">Ajouter</button>
+</div>
+
+<h2>👥 Liste des personnes</h2>
+<table border="1">
+    <thead>
+    <tr><th>ID</th><th>Nom</th><th>Prénom</th></tr>
+    </thead>
+    <tbody id="liste"></tbody>
+</table>
+</body>
+</html>
