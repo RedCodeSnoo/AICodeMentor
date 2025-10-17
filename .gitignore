@@ -36,3 +36,6 @@ nb-configuration.xml
 
 ObjectStore/
 PutObjectStoreDirHere/
+
+# bdd
+db
