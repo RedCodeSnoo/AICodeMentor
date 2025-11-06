@@ -1,0 +1,46 @@
+package fr.uge.aicodementor.resource;
+
+import fr.uge.aicodementor.dto.CreateUserDTO;
+import fr.uge.aicodementor.entity.User;
+import fr.uge.aicodementor.repository.UserRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
+
+@Path("/api/users")
+@ApplicationScoped
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class UserResource {
+
+  @Inject
+  private UserRepository userRepository;
+
+  @POST
+  @Operation(summary = "Créer un nouvel utilisateur", description = "Crée un nouvel utilisateur (étudiant ou enseignant)")
+  public Response createUser(
+    @RequestBody(description = "Données du nouvel utilisateur", required = true)
+    CreateUserDTO dto
+  ) {
+    User newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
+    User savedUser = userRepository.save(newUser);
+    return Response.status(Response.Status.CREATED).entity(savedUser).build();
+  }
+
+  @GET
+  @Path("/{id}")
+  @Operation(summary = "Trouver un utilisateur par ID", description = "Récupère les détails d'un utilisateur par son ID.")
+  public Response getUserById(
+    @Parameter(description = "ID de l'utilisateur à rechercher", required = true)
+    @PathParam("id") Long id
+  ) {
+    User user = userRepository.findById(id)
+      .orElseThrow(() -> new NotFoundException("Utilisateur non trouvé avec l'ID: " + id));
+    return Response.ok(user).build();
+  }
+}

@@ -5,36 +5,45 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "test_cases")
-public class TestCase {
+public final class TestCase {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
   @Column(columnDefinition = "TEXT", nullable = false)
-  private String input;
+  private final String input;
 
   @Column(name = "expected_output", columnDefinition = "TEXT", nullable = false)
-  private String expectedOutput;
+  private final String expectedOutput;
 
   @Column(name = "order_index", nullable = false)
-  private int orderIndex;
+  private final int orderIndex;
 
-  private boolean visibility;
+  private final boolean visibility;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private Exercise exercise;
+  private final Exercise exercise;
 
-  public TestCase() {
+  protected TestCase() {
+    this.id = null;
+    this.input = null;
+    this.expectedOutput = null;
+    this.orderIndex = 0;
+    this.visibility = false;
+    this.exercise = null;
   }
 
-  public TestCase(String input, String expectedOutput, int orderIndex, boolean visibility, Exercise exercise) {
+  public TestCase(String input, String expectedOutput, int orderIndex,
+                  boolean visibility, Exercise exercise) {
+    this.id = null;
     this.input = Objects.requireNonNull(input);
     this.expectedOutput = Objects.requireNonNull(expectedOutput);
     this.orderIndex = orderIndex;
     this.visibility = visibility;
     this.exercise = Objects.requireNonNull(exercise);
+    this.exercise.internalAddTestCase(this);
   }
 
   public Long getId() {
@@ -59,28 +68,5 @@ public class TestCase {
 
   public Exercise getExercise() {
     return exercise;
-  }
-
-  public void setInput(String input) {
-    Objects.requireNonNull(input);
-    this.input = input;
-  }
-
-  public void setExpectedOutput(String expectedOutput) {
-    Objects.requireNonNull(expectedOutput);
-    this.expectedOutput = expectedOutput;
-  }
-
-  public void setOrderIndex(int orderIndex) {
-    this.orderIndex = orderIndex;
-  }
-
-  public void setVisibility(boolean visibility) {
-    this.visibility = visibility;
-  }
-
-  public void setExercise(Exercise exercise) {
-    Objects.requireNonNull(exercise);
-    this.exercise = exercise;
   }
 }

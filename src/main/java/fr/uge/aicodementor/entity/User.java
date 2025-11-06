@@ -8,11 +8,11 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "users")
-public class User {
+public final class User {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
   @Column(nullable = false, unique = true, length = 150)
   private String email;
@@ -23,30 +23,31 @@ public class User {
   @Column(name = "last_name", nullable = false, length = 100)
   private String lastName;
 
-  @Column(nullable = false, length = 255)
-  private String password;
-
+  @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)
-  private String role;
+  private Role role;
 
   @Column(name = "created_at")
-  private LocalDateTime createdAt = LocalDateTime.now();
+  private final LocalDateTime createdAt;
 
   @OneToMany(mappedBy = "createdBy", cascade = CascadeType.ALL, orphanRemoval = true)
-  private List<Exercise> createdExercises = new ArrayList<Exercise>();
+  private final List<Exercise> createdExercises = new ArrayList<>();
 
   @OneToMany(mappedBy = "answeredBy", cascade = CascadeType.ALL, orphanRemoval = true)
-  private List<Answer> answers = new ArrayList<Answer>();
+  private final List<Answer> answers = new ArrayList<>();
 
-  public User() {
+  protected User() {
+    this.id = null;
+    this.createdAt = LocalDateTime.now();
   }
 
-  public User(String email, String firstName, String lastName, String password, String role) {
+  public User(String email, String firstName, String lastName, Role role) {
+    this.id = null;
     this.email = Objects.requireNonNull(email);
     this.firstName = Objects.requireNonNull(firstName);
     this.lastName = Objects.requireNonNull(lastName);
-    this.password = Objects.requireNonNull(password);
     this.role = Objects.requireNonNull(role);
+    this.createdAt = LocalDateTime.now();
   }
 
   public Long getId() {
@@ -65,11 +66,7 @@ public class User {
     return lastName;
   }
 
-  public String getPassword() {
-    return password;
-  }
-
-  public String getRole() {
+  public Role getRole() {
     return role;
   }
 
@@ -86,37 +83,28 @@ public class User {
   }
 
   public void setEmail(String email) {
-    Objects.requireNonNull(email);
-    this.email = email;
+    this.email = Objects.requireNonNull(email);
   }
 
   public void setFirstName(String firstName) {
-    Objects.requireNonNull(firstName);
-    this.firstName = firstName;
+    this.firstName = Objects.requireNonNull(firstName);
   }
 
   public void setLastName(String lastName) {
-    Objects.requireNonNull(lastName);
-    this.lastName = lastName;
+    this.lastName = Objects.requireNonNull(lastName);
   }
 
-  public void setPassword(String password) {
-    Objects.requireNonNull(password);
-    this.password = password;
+  public void setRole(Role role) {
+    this.role = Objects.requireNonNull(role);
   }
 
-  public void setRole(String role) {
-    Objects.requireNonNull(role);
-    this.role = role;
-  }
-
-  public void addExercise(Exercise exercise) {
+  protected void internalAddExercise(Exercise exercise) {
     Objects.requireNonNull(exercise);
-    createdExercises.add(exercise);
+    this.createdExercises.add(exercise);
   }
 
-  public void addAnswer(Answer answer) {
+  protected void internalAddAnswer(Answer answer) {
     Objects.requireNonNull(answer);
-    answers.add(answer);
+    this.answers.add(answer);
   }
 }

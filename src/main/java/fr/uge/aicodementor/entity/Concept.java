@@ -7,24 +7,26 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "concepts")
-public class Concept {
+public final class Concept {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
   @Column(nullable = false, length = 100)
-  private String name;
+  private final String name;
 
   @ManyToMany(mappedBy = "concepts")
-  private List<Exercise> exercises = new ArrayList<>();
+  private final List<Exercise> exercises = new ArrayList<>();
 
-  public Concept() {
+  protected Concept() {
+    this.id = null;
+    this.name = null;
   }
 
   public Concept(String name) {
-    Objects.requireNonNull(name);
-    this.name = name;
+    this.id = null;
+    this.name = Objects.requireNonNull(name);
   }
 
   public Long getId() {
@@ -39,13 +41,10 @@ public class Concept {
     return new ArrayList<>(exercises);
   }
 
-  public void setName(String name) {
-    Objects.requireNonNull(name);
-    this.name = name;
-  }
-
-  public void addExercise(Exercise exercise) {
+  protected void internalAddExercise(Exercise exercise) {
     Objects.requireNonNull(exercise);
-    exercises.add(exercise);
+    if (!this.exercises.contains(exercise)) {
+      this.exercises.add(exercise);
+    }
   }
 }

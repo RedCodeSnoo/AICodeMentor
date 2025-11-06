@@ -8,14 +8,14 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "answers")
-public class Answer {
+public final class Answer {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
   @Column(columnDefinition = "TEXT", nullable = false)
-  private String code;
+  private final String code;
 
   @Column(length = 30)
   private String status;
@@ -24,28 +24,38 @@ public class Answer {
   private String feedback;
 
   @Column(name = "answered_at")
-  private LocalDateTime answeredAt = LocalDateTime.now();
+  private final LocalDateTime answeredAt;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "answered_by", nullable = false)
-  private User answeredBy;
+  private final User answeredBy;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private Exercise exercise;
+  private final Exercise exercise;
 
   @OneToMany(mappedBy = "answer", cascade = CascadeType.ALL, orphanRemoval = true)
-  private List<AnswerResult> results = new ArrayList<>();
+  private final List<AnswerResult> results = new ArrayList<>();
 
-  public Answer() {
+  protected Answer() {
+    this.id = null;
+    this.answeredAt = LocalDateTime.now();
+    this.code = null;
+    this.answeredBy = null;
+    this.exercise = null;
   }
 
-  public Answer(String code, String status, String feedback, User answeredBy, Exercise exercise) {
+  public Answer(String code, String status, String feedback,
+                User answeredBy, Exercise exercise) {
+    this.id = null;
     this.code = Objects.requireNonNull(code);
     this.status = Objects.requireNonNull(status);
     this.feedback = Objects.requireNonNull(feedback);
     this.answeredBy = Objects.requireNonNull(answeredBy);
     this.exercise = Objects.requireNonNull(exercise);
+    this.answeredAt = LocalDateTime.now();
+    this.answeredBy.internalAddAnswer(this);
+    this.exercise.internalAddAnswer(this);
   }
 
   public Long getId() {
@@ -80,38 +90,16 @@ public class Answer {
     return new ArrayList<>(results);
   }
 
-  public void setCode(String code) {
-    Objects.requireNonNull(code);
-    this.code = code;
-  }
-
   public void setStatus(String status) {
-    Objects.requireNonNull(status);
-    this.status = status;
+    this.status = Objects.requireNonNull(status);
   }
 
   public void setFeedback(String feedback) {
-    Objects.requireNonNull(feedback);
-    this.feedback = feedback;
+    this.feedback = Objects.requireNonNull(feedback);
   }
 
-  public void setAnsweredAt(LocalDateTime answeredAt) {
-    Objects.requireNonNull(answeredAt);
-    this.answeredAt = answeredAt;
-  }
-
-  public void setAnsweredBy(User answeredBy) {
-    Objects.requireNonNull(answeredBy);
-    this.answeredBy = answeredBy;
-  }
-
-  public void setExercise(Exercise exercise) {
-    Objects.requireNonNull(exercise);
-    this.exercise = exercise;
-  }
-
-  public void addResult(AnswerResult result) {
+  protected void internalAddResult(AnswerResult result) {
     Objects.requireNonNull(result);
-    results.add(result);
+    this.results.add(result);
   }
 }

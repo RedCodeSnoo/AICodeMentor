@@ -5,41 +5,51 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "answer_results")
-public class AnswerResult {
+public final class AnswerResult {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
-  private boolean passed;
-
-  @Column(columnDefinition = "TEXT")
-  private String message;
+  private final boolean passed;
 
   @Column(columnDefinition = "TEXT")
-  private String hint;
+  private final String message;
+
+  @Column(columnDefinition = "TEXT")
+  private final String hint;
 
   @Column(name = "execution_time_ms")
-  private int executionTimeMs;
+  private final int executionTimeMs;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "test_case_id", nullable = false)
-  private TestCase testCase;
+  private final TestCase testCase;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "answer_id", nullable = false)
-  private Answer answer;
+  private final Answer answer;
 
-  public AnswerResult() {
+  protected AnswerResult() {
+    this.id = null;
+    this.passed = false;
+    this.message = null;
+    this.hint = null;
+    this.executionTimeMs = 0;
+    this.testCase = null;
+    this.answer = null;
   }
 
-  public AnswerResult(boolean passed, String message, String hint, int executionTimeMs, TestCase testCase, Answer answer) {
+  public AnswerResult(boolean passed, String message, String hint,
+                      int executionTimeMs, TestCase testCase, Answer answer) {
+    this.id = null;
     this.passed = passed;
     this.message = Objects.requireNonNull(message);
     this.hint = Objects.requireNonNull(hint);
     this.executionTimeMs = executionTimeMs;
     this.testCase = Objects.requireNonNull(testCase);
     this.answer = Objects.requireNonNull(answer);
+    this.answer.internalAddResult(this);
   }
 
   public Long getId() {
@@ -68,33 +78,5 @@ public class AnswerResult {
 
   public Answer getAnswer() {
     return answer;
-  }
-
-  public void setPassed(boolean passed) {
-    this.passed = passed;
-  }
-
-  public void setMessage(String message) {
-    Objects.requireNonNull(message);
-    this.message = message;
-  }
-
-  public void setHint(String hint) {
-    Objects.requireNonNull(hint);
-    this.hint = hint;
-  }
-
-  public void setExecutionTimeMs(int executionTimeMs) {
-    this.executionTimeMs = executionTimeMs;
-  }
-
-  public void setTestCase(TestCase testCase) {
-    Objects.requireNonNull(testCase);
-    this.testCase = testCase;
-  }
-
-  public void setAnswer(Answer answer) {
-    Objects.requireNonNull(answer);
-    this.answer = answer;
   }
 }

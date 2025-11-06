@@ -8,11 +8,11 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "exercises")
-public class Exercise {
+public final class Exercise {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  private final Long id;
 
   @Column(nullable = false, length = 255)
   private String title;
@@ -24,7 +24,7 @@ public class Exercise {
   private String difficulty;
 
   @Column(length = 50)
-  private String language;
+  private final String language;
 
   @Column(name = "function_signature", length = 255)
   private String functionSignature;
@@ -33,22 +33,22 @@ public class Exercise {
   private String solutionCode;
 
   @Column(name = "created_at")
-  private LocalDateTime createdAt = LocalDateTime.now();
+  private final LocalDateTime createdAt;
 
   @Column(name = "updated_at")
   private LocalDateTime updatedAt;
 
   private boolean published;
 
-  @ManyToOne
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "created_by", nullable = false)
-  private User createdBy;
+  private final User createdBy;
 
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
-  private List<TestCase> testCases = new ArrayList<>();
+  private final List<TestCase> testCases = new ArrayList<>();
 
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
-  private List<Answer> answers = new ArrayList<>();
+  private final List<Answer> answers = new ArrayList<>();
 
   @ManyToMany
   @JoinTable(
@@ -56,12 +56,18 @@ public class Exercise {
     joinColumns = @JoinColumn(name = "exercise_id"),
     inverseJoinColumns = @JoinColumn(name = "concept_id")
   )
-  private List<Concept> concepts = new ArrayList<>();
+  private final List<Concept> concepts = new ArrayList<>();
 
-  public Exercise() {
+  protected Exercise() {
+    this.id = null;
+    this.createdAt = LocalDateTime.now();
+    this.createdBy = null;
+    this.language = null;
   }
 
-  public Exercise(String title, String description, String difficulty, String language, String functionSignature, String solutionCode, User createdBy) {
+  public Exercise(String title, String description, String difficulty, String language,
+                  String functionSignature, String solutionCode, User createdBy) {
+    this.id = null;
     this.title = Objects.requireNonNull(title);
     this.description = Objects.requireNonNull(description);
     this.difficulty = Objects.requireNonNull(difficulty);
@@ -69,120 +75,98 @@ public class Exercise {
     this.functionSignature = Objects.requireNonNull(functionSignature);
     this.solutionCode = Objects.requireNonNull(solutionCode);
     this.createdBy = Objects.requireNonNull(createdBy);
+    this.createdAt = LocalDateTime.now();
+    this.published = false;
+    this.createdBy.internalAddExercise(this);
   }
 
   public Long getId() {
     return id;
   }
-
-  public String getTitle() {
-    return title;
-  }
-
-  public String getDescription() {
-    return description;
-  }
-
-  public String getDifficulty() {
-    return difficulty;
-  }
-
   public String getLanguage() {
     return language;
   }
-
-  public String getFunctionSignature() {
-    return functionSignature;
-  }
-
-  public String getSolutionCode() {
-    return solutionCode;
-  }
-
-  public boolean isPublished() {
-    return published;
-  }
-
   public LocalDateTime getCreatedAt() {
     return createdAt;
   }
-
-  public LocalDateTime getUpdatedAt() {
-    return updatedAt;
-  }
-
   public User getCreatedBy() {
     return createdBy;
+  }
+  public String getTitle() {
+    return title;
+  }
+  public String getDescription() {
+    return description;
+  }
+  public String getDifficulty() {
+    return difficulty;
+  }
+  public String getFunctionSignature() {
+    return functionSignature;
+  }
+  public String getSolutionCode() {
+    return solutionCode;
+  }
+  public boolean isPublished() {
+    return published;
+  }
+  public LocalDateTime getUpdatedAt() {
+    return updatedAt;
   }
 
   public List<TestCase> getTestCases() {
     return new ArrayList<>(testCases);
   }
-
   public List<Answer> getAnswers() {
     return new ArrayList<>(answers);
   }
-
   public List<Concept> getConcepts() {
     return new ArrayList<>(concepts);
   }
 
+  private void touchUpdatedAt() {
+    this.updatedAt = LocalDateTime.now();
+  }
   public void setTitle(String title) {
-    Objects.requireNonNull(title);
-    this.title = title;
+    this.title = Objects.requireNonNull(title);
+    touchUpdatedAt();
   }
-
   public void setDescription(String description) {
-    Objects.requireNonNull(description);
-    this.description = description;
+    this.description = Objects.requireNonNull(description);
+    touchUpdatedAt();
   }
-
   public void setDifficulty(String difficulty) {
-    Objects.requireNonNull(difficulty);
-    this.difficulty = difficulty;
+    this.difficulty = Objects.requireNonNull(difficulty);
+    touchUpdatedAt();
   }
-
-  public void setLanguage(String language) {
-    Objects.requireNonNull(language);
-    this.language = language;
-  }
-
   public void setFunctionSignature(String functionSignature) {
-    Objects.requireNonNull(functionSignature);
-    this.functionSignature = functionSignature;
+    this.functionSignature = Objects.requireNonNull(functionSignature);
+    touchUpdatedAt();
   }
-
   public void setSolutionCode(String solutionCode) {
-    Objects.requireNonNull(solutionCode);
-    this.solutionCode = solutionCode;
+    this.solutionCode = Objects.requireNonNull(solutionCode);
+    touchUpdatedAt();
   }
-
   public void setPublished(boolean published) {
     this.published = published;
+    touchUpdatedAt();
   }
 
-  public void setUpdatedAt(LocalDateTime updatedAt) {
-    Objects.requireNonNull(updatedAt);
-    this.updatedAt = updatedAt;
-  }
-
-  public void setCreatedBy(User createdBy) {
-    Objects.requireNonNull(createdBy);
-    this.createdBy = createdBy;
-  }
-
-  public void addTestCase(TestCase testCase) {
+  protected void internalAddTestCase(TestCase testCase) {
     Objects.requireNonNull(testCase);
-    testCases.add(testCase);
+    this.testCases.add(testCase);
   }
 
-  public void addAnswer(Answer answer) {
+  protected void internalAddAnswer(Answer answer) {
     Objects.requireNonNull(answer);
-    answers.add(answer);
+    this.answers.add(answer);
   }
 
   public void addConcept(Concept concept) {
     Objects.requireNonNull(concept);
-    concepts.add(concept);
+    if (!this.concepts.contains(concept)) {
+      this.concepts.add(concept);
+      concept.internalAddExercise(this);
+    }
   }
 }
