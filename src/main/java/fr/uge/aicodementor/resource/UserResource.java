@@ -5,6 +5,8 @@ import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.repository.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.persistence.PersistenceException;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -27,9 +29,17 @@ public class UserResource {
     @RequestBody(description = "Données du nouvel utilisateur", required = true)
     CreateUserDTO dto
   ) {
-    User newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
-    User savedUser = userRepository.save(newUser);
-    return Response.status(Response.Status.CREATED).entity(savedUser).build();
+    try {
+      var newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
+      var savedUser = userRepository.save(newUser);
+      return Response.status(Response.Status.CREATED).entity(savedUser).build();
+
+    } catch (PersistenceException e) {
+      return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+        .entity("{\"message\":\"Erreur lors de l’ajout : " + e.getMessage() + "\"}")
+        .type(MediaType.APPLICATION_JSON)
+        .build();
+    }
   }
 
   @GET
@@ -39,7 +49,7 @@ public class UserResource {
     @Parameter(description = "ID de l'utilisateur à rechercher", required = true)
     @PathParam("id") Long id
   ) {
-    User user = userRepository.findById(id)
+    var user = userRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Utilisateur non trouvé avec l'ID: " + id));
     return Response.ok(user).build();
   }

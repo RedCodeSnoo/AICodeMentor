@@ -14,6 +14,7 @@
         <class>fr.uge.aicodementor.entity.Concept</class>
 
         <properties>
+            <property name="hibernate.hbm2ddl.auto" value="update"/>
         </properties>
 
     </persistence-unit>

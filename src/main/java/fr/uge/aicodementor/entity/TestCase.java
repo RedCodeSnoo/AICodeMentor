@@ -11,10 +11,10 @@ public final class TestCase {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private final Long id;
 
-  @Column(columnDefinition = "TEXT", nullable = false)
+  @Column(columnDefinition = "CLOB", nullable = false)
   private final String input;
 
-  @Column(name = "expected_output", columnDefinition = "TEXT", nullable = false)
+  @Column(name = "expected_output", columnDefinition = "CLOB", nullable = false)
   private final String expectedOutput;
 
   @Column(name = "order_index", nullable = false)

@@ -17,7 +17,7 @@ public final class Exercise {
   @Column(nullable = false, length = 255)
   private String title;
 
-  @Column(columnDefinition = "TEXT")
+  @Column(columnDefinition = "CLOB")
   private String description;
 
   @Column(length = 20)
@@ -29,7 +29,7 @@ public final class Exercise {
   @Column(name = "function_signature", length = 255)
   private String functionSignature;
 
-  @Column(name = "solution_code", columnDefinition = "TEXT")
+  @Column(name = "solution_code", columnDefinition = "CLOB")
   private String solutionCode;
 
   @Column(name = "created_at")

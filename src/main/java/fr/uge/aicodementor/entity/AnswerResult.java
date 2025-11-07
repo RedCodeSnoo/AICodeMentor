@@ -13,10 +13,10 @@ public final class AnswerResult {
 
   private final boolean passed;
 
-  @Column(columnDefinition = "TEXT")
+  @Column(columnDefinition = "CLOB")
   private final String message;
 
-  @Column(columnDefinition = "TEXT")
+  @Column(columnDefinition = "CLOB")
   private final String hint;
 
   @Column(name = "execution_time_ms")

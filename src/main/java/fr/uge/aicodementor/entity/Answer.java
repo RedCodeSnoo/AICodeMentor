@@ -14,13 +14,13 @@ public final class Answer {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private final Long id;
 
-  @Column(columnDefinition = "TEXT", nullable = false)
+  @Column(columnDefinition = "CLOB", nullable = false)
   private final String code;
 
   @Column(length = 30)
   private String status;
 
-  @Column(columnDefinition = "TEXT")
+  @Column(columnDefinition = "CLOB")
   private String feedback;
 
   @Column(name = "answered_at")

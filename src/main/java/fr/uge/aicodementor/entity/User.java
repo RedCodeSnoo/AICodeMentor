@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import jakarta.json.bind.annotation.JsonbTransient;
 
 @Entity
 @Table(name = "users")
@@ -30,9 +31,11 @@ public final class User {
   @Column(name = "created_at")
   private final LocalDateTime createdAt;
 
+  @JsonbTransient
   @OneToMany(mappedBy = "createdBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Exercise> createdExercises = new ArrayList<>();
 
+  @JsonbTransient
   @OneToMany(mappedBy = "answeredBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Answer> answers = new ArrayList<>();
 
