@@ -15,10 +15,20 @@ public class ExerciseRepository {
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager em;
 
+  @Transactional
   public Exercise save(Exercise ex) {
     Objects.requireNonNull(ex);
-    em.persist(ex);
-    return ex;
+    if (ex.getId() == null) {
+      em.persist(ex);
+      return ex;
+    } else {
+      return em.merge(ex);
+    }
+  }
+
+  @Transactional
+  public void delete(Long id) {
+    findById(id).ifPresent(em::remove);
   }
 
   public Optional<Exercise> findById(Long id) {
@@ -29,10 +39,6 @@ public class ExerciseRepository {
   public List<Exercise> findAll() {
     return em.createQuery("SELECT e FROM Exercise e", Exercise.class)
       .getResultList();
-  }
-
-  public void delete(Long id) {
-    findById(id).ifPresent(em::remove);
   }
 
 }

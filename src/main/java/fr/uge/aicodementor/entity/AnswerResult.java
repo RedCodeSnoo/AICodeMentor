@@ -49,7 +49,7 @@ public final class AnswerResult {
     this.executionTimeMs = executionTimeMs;
     this.testCase = Objects.requireNonNull(testCase);
     this.answer = Objects.requireNonNull(answer);
-    this.answer.internalAddResult(this);
+//    this.answer.internalAddResult(this);
   }
 
   public Long getId() {

@@ -19,7 +19,6 @@ import java.util.List;
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Transactional
 public class ExerciseResource {
 
   @Inject
@@ -29,6 +28,7 @@ public class ExerciseResource {
   private UserRepository userRepository;
 
   @POST
+  @Transactional
   @Operation(summary = "Créer un exercice", description = "Ajoute un nouvel exercice dans la base de données")
   public Response createExercise(
     @RequestBody(description = "Données du nouvel exercice", required = true)

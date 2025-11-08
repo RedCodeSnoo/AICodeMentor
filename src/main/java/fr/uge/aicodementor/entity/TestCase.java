@@ -20,53 +20,33 @@ public final class TestCase {
   @Column(name = "order_index", nullable = false)
   private final int orderIndex;
 
-  private final boolean visibility;
+  private final boolean visible;
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private final Exercise exercise;
+  private Exercise exercise;
 
-  protected TestCase() {
+  public TestCase() { // for JPA
     this.id = null;
     this.input = null;
     this.expectedOutput = null;
     this.orderIndex = 0;
-    this.visibility = false;
+    this.visible = false;
     this.exercise = null;
   }
 
   public TestCase(String input, String expectedOutput, int orderIndex,
-                  boolean visibility, Exercise exercise) {
+                  boolean visible, Exercise exercise) {
     this.id = null;
     this.input = Objects.requireNonNull(input);
     this.expectedOutput = Objects.requireNonNull(expectedOutput);
     this.orderIndex = orderIndex;
-    this.visibility = visibility;
+    this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
-    this.exercise.internalAddTestCase(this);
   }
 
   public Long getId() {
     return id;
   }
 
-  public String getInput() {
-    return input;
-  }
-
-  public String getExpectedOutput() {
-    return expectedOutput;
-  }
-
-  public int getOrderIndex() {
-    return orderIndex;
-  }
-
-  public boolean isVisibility() {
-    return visibility;
-  }
-
-  public Exercise getExercise() {
-    return exercise;
-  }
 }
