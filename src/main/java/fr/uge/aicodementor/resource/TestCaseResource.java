@@ -40,7 +40,7 @@ public class TestCaseResource {
     try {
 
       var exercise = exerciseRepository.findById(dto.exerciseId())
-        .orElseThrow(() -> new NotFoundException("Exercie lié introuvable"));
+        .orElseThrow(() -> new NotFoundException("Exercice lié introuvable"));
 
       TestCase newTestCase = new TestCase(
         dto.input(),

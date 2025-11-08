@@ -26,7 +26,7 @@ public final class TestCase {
   @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private final Exercise exercise;
+  private Exercise exercise;
 
   public TestCase() {
     this.id = null;

@@ -30,12 +30,12 @@ public final class Answer {
   @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "answered_by", nullable = false)
-  private final User answeredBy;
+  private User answeredBy;
 
   @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private final Exercise exercise;
+  private Exercise exercise;
 
   @JsonbTransient
   @OneToMany(mappedBy = "answer", cascade = CascadeType.ALL, orphanRemoval = true)
