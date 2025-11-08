@@ -6,6 +6,9 @@
 
     <persistence-unit name="aicodementorPU" transaction-type="JTA">
 
+        <!-- ⚠️ AJOUTEZ CETTE LIGNE ⚠️ -->
+        <jta-data-source>default</jta-data-source>
+
         <class>fr.uge.aicodementor.entity.User</class>
         <class>fr.uge.aicodementor.entity.Exercise</class>
         <class>fr.uge.aicodementor.entity.Answer</class>
@@ -14,7 +17,10 @@
         <class>fr.uge.aicodementor.entity.Concept</class>
 
         <properties>
+            <property name="hibernate.dialect" value="org.hibernate.dialect.HSQLDialect"/>
             <property name="hibernate.hbm2ddl.auto" value="update"/>
+            <property name="hibernate.show_sql" value="true"/>
+            <property name="hibernate.format_sql" value="true"/>
         </properties>
 
     </persistence-unit>

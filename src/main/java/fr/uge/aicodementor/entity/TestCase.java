@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.util.Objects;
 
@@ -22,11 +23,12 @@ public final class TestCase {
 
   private final boolean visible;
 
+  @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  private Exercise exercise;
+  private final Exercise exercise;
 
-  public TestCase() { // for JPA
+  public TestCase() {
     this.id = null;
     this.input = null;
     this.expectedOutput = null;
@@ -43,10 +45,30 @@ public final class TestCase {
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
+    this.exercise.internalAddTestCase(this);
   }
 
   public Long getId() {
     return id;
   }
 
+  public String getInput() {
+    return input;
+  }
+
+  public String getExpectedOutput() {
+    return expectedOutput;
+  }
+
+  public int getOrderIndex() {
+    return orderIndex;
+  }
+
+  public boolean isVisible() {
+    return visible;
+  }
+
+  public Exercise getExercise() {
+    return exercise;
+  }
 }

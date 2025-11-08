@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,10 +17,11 @@ public final class Concept {
   @Column(nullable = false, length = 100)
   private final String name;
 
+  @JsonbTransient
   @ManyToMany(mappedBy = "concepts")
   private final List<Exercise> exercises = new ArrayList<>();
 
-  protected Concept() {
+  public Concept() {
     this.id = null;
     this.name = null;
   }
@@ -41,7 +43,7 @@ public final class Concept {
     return new ArrayList<>(exercises);
   }
 
-  protected void internalAddExercise(Exercise exercise) {
+  public void internalAddExercise(Exercise exercise) {
     Objects.requireNonNull(exercise);
     if (!this.exercises.contains(exercise)) {
       this.exercises.add(exercise);

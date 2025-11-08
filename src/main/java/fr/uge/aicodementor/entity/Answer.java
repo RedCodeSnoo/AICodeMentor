@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,18 +27,21 @@ public final class Answer {
   @Column(name = "answered_at")
   private final LocalDateTime answeredAt;
 
+  @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "answered_by", nullable = false)
   private final User answeredBy;
 
+  @JsonbTransient
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
   private final Exercise exercise;
 
+  @JsonbTransient
   @OneToMany(mappedBy = "answer", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<AnswerResult> results = new ArrayList<>();
 
-  public Answer() { // for JPA
+  public Answer() {
     this.id = null;
     this.answeredAt = null;
     this.code = null;
@@ -54,9 +58,54 @@ public final class Answer {
     this.answeredBy = Objects.requireNonNull(answeredBy);
     this.exercise = Objects.requireNonNull(exercise);
     this.answeredAt = LocalDateTime.now();
+
+    this.answeredBy.internalAddAnswer(this);
+    this.exercise.internalAddAnswer(this);
   }
+
 
   public Long getId() {
     return id;
+  }
+
+  public String getCode() {
+    return code;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public String getFeedback() {
+    return feedback;
+  }
+
+  public LocalDateTime getAnsweredAt() {
+    return answeredAt;
+  }
+
+  public User getAnsweredBy() {
+    return answeredBy;
+  }
+
+  public Exercise getExercise() {
+    return exercise;
+  }
+
+  public List<AnswerResult> getResults() {
+    return new ArrayList<>(results);
+  }
+
+  public void setStatus(String status) {
+    this.status = Objects.requireNonNull(status);
+  }
+
+  public void setFeedback(String feedback) {
+    this.feedback = Objects.requireNonNull(feedback);
+  }
+
+  public void internalAddResult(AnswerResult result) {
+    Objects.requireNonNull(result);
+    this.results.add(result);
   }
 }

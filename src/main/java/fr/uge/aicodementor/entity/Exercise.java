@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,12 +48,15 @@ public final class Exercise {
   @JoinColumn(name = "created_by", nullable = false)
   private final User createdBy;
 
+  @JsonbTransient
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<TestCase> testCases = new ArrayList<>();
 
+  @JsonbTransient
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Answer> answers = new ArrayList<>();
 
+  @JsonbTransient
   @ManyToMany
   @JoinTable(
     name = "exercise_concepts",
@@ -61,7 +65,7 @@ public final class Exercise {
   )
   private final List<Concept> concepts = new ArrayList<>();
 
-  public Exercise() { // for JPA
+  public Exercise() {
     this.id = null;
     this.createdAt = LocalDateTime.now();
     this.createdBy = null;
@@ -80,31 +84,51 @@ public final class Exercise {
     this.createdBy = Objects.requireNonNull(createdBy);
     this.createdAt = LocalDateTime.now();
     this.published = false;
+    this.createdBy.internalAddExercise(this);
   }
 
-  @PreUpdate
-  private void onUpdate() {
-    this.updatedAt = LocalDateTime.now();
+  public Long getId() {
+    return id;
   }
 
-  public TestCase addTestCase(String input, String expectedOutput, int orderIndex, boolean visibility) {
-    TestCase testCase = new TestCase(input, expectedOutput, orderIndex, visibility, this);
-    this.testCases.add(testCase);
-    return testCase;
+  public String getTitle() {
+    return title;
   }
 
-  public Answer addAnswer(String code, String status, String feedback, User user) {
-    Answer answer = new Answer(code, status, feedback, user, this);
-    this.answers.add(answer);
-    return answer;
+  public String getDescription() {
+    return description;
   }
 
-  public void removeTestCase(TestCase testCase) {
-    this.testCases.remove(testCase);
+  public Difficulty getDifficulty() {
+    return difficulty;
   }
 
-  public void removeAnswer(Answer answer) {
-    this.answers.remove(answer);
+  public Language getLanguage() {
+    return language;
+  }
+
+  public String getFunctionSignature() {
+    return functionSignature;
+  }
+
+  public String getSolutionCode() {
+    return solutionCode;
+  }
+
+  public LocalDateTime getCreatedAt() {
+    return createdAt;
+  }
+
+  public LocalDateTime getUpdatedAt() {
+    return updatedAt;
+  }
+
+  public boolean isPublished() {
+    return published;
+  }
+
+  public User getCreatedBy() {
+    return createdBy;
   }
 
   public List<TestCase> getTestCases() {
@@ -115,8 +139,54 @@ public final class Exercise {
     return Collections.unmodifiableList(answers);
   }
 
-  public Long getId() {
-    return id;
+  public List<Concept> getConcepts() {
+    return Collections.unmodifiableList(concepts);
   }
 
+  @PreUpdate
+  private void onUpdate() {
+    this.updatedAt = LocalDateTime.now();
+  }
+
+  public void setTitle(String title) {
+    this.title = Objects.requireNonNull(title);
+  }
+
+  public void setDescription(String description) {
+    this.description = Objects.requireNonNull(description);
+  }
+
+  public void setDifficulty(Difficulty difficulty) {
+    this.difficulty = Objects.requireNonNull(difficulty);
+  }
+
+  public void setFunctionSignature(String functionSignature) {
+    this.functionSignature = Objects.requireNonNull(functionSignature);
+  }
+
+  public void setSolutionCode(String solutionCode) {
+    this.solutionCode = Objects.requireNonNull(solutionCode);
+  }
+
+  public void setPublished(boolean published) {
+    this.published = published;
+  }
+
+  public void internalAddTestCase(TestCase testCase) {
+    Objects.requireNonNull(testCase);
+    this.testCases.add(testCase);
+  }
+
+  public void internalAddAnswer(Answer answer) {
+    Objects.requireNonNull(answer);
+    this.answers.add(answer);
+  }
+
+  public void addConcept(Concept concept) {
+    Objects.requireNonNull(concept);
+    if (!this.concepts.contains(concept)) {
+      this.concepts.add(concept);
+      concept.internalAddExercise(this);
+    }
+  }
 }
