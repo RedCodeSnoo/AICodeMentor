@@ -31,11 +31,11 @@ public final class User {
   @Column(name = "created_at")
   private final LocalDateTime createdAt;
 
-  @JsonbTransient // Correct (JSON-B) - Empêche LazyInitializationException
+  @JsonbTransient
   @OneToMany(mappedBy = "createdBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Exercise> createdExercises = new ArrayList<>();
 
-  @JsonbTransient // Correct (JSON-B) - Empêche LazyInitializationException
+  @JsonbTransient
   @OneToMany(mappedBy = "answeredBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Answer> answers = new ArrayList<>();
 

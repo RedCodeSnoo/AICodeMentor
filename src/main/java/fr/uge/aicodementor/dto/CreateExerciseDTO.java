@@ -10,5 +10,5 @@ public record CreateExerciseDTO(
   Language language,
   String functionSignature,
   String solutionCode,
-  Long createdById // on ne passe pas directement l’objet User, juste son ID
+  Long createdById
 ) {}

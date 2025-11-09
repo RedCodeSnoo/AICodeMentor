@@ -14,6 +14,8 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
+import java.util.List;
+
 @Path("/api/users")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
@@ -53,4 +55,12 @@ public class UserResource {
       .orElseThrow(() -> new NotFoundException("Utilisateur non trouvé avec l'ID: " + id));
     return Response.ok(user).build();
   }
+
+  @GET
+  @Operation(summary = "Lister tous les utilisateurs", description = "Retourne la liste de tous les utilisateurs (étudiants et enseignants).")
+  public Response getAllUsers() {
+    List<User> users = userRepository.findAll();
+    return Response.ok(users).build();
+  }
+
 }

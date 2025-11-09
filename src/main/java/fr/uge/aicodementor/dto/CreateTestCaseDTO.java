@@ -7,6 +7,6 @@ public record CreateTestCaseDTO(
   String expectedOutput,
   int orderIndex,
   boolean visible,
-  Long exerciseId // pas l'objet exercice mais son id
+  Long exerciseId
 ) {
 }

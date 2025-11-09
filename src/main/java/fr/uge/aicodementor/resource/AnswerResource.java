@@ -1,13 +1,14 @@
 package fr.uge.aicodementor.resource;
 
 import fr.uge.aicodementor.dto.CreateAnswerDTO;
-import fr.uge.aicodementor.dto.CreateTestCaseDTO;
+import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.entity.Answer;
-import fr.uge.aicodementor.entity.TestCase;
+import fr.uge.aicodementor.entity.AnswerResult;
 import fr.uge.aicodementor.repository.AnswerRepository;
 import fr.uge.aicodementor.repository.ExerciseRepository;
 import fr.uge.aicodementor.repository.TestCaseRepository;
 import fr.uge.aicodementor.repository.UserRepository;
+import fr.uge.aicodementor.service.TestExecutionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -32,32 +33,49 @@ public class AnswerResource {
   @Inject
   private UserRepository userRepository;
 
+  @Inject
+  private TestCaseRepository testCaseRepository;
+
+  @Inject
+  private TestExecutionService testService;
+
 
   @POST
   @Transactional
-  @Operation(summary = "Créer une answer", description = "Ajoute une answer donnée par User pour Exercise")
+  @Operation(summary = "Soumet une réponse pour exécution", description = "Exécute le code, sauvegarde la réponse et les résultats des tests.")
   public Response create(
     @RequestBody(description = "Données de la nouvelle answer", required = true)
     CreateAnswerDTO dto
   ) {
     try {
-
       var exercise = exerciseRepository.findById(dto.exerciseId())
         .orElseThrow(() -> new NotFoundException("Exercice lié introuvable"));
 
       var user = userRepository.findById(dto.answeredById())
         .orElseThrow(() -> new NotFoundException("User lié introuvable"));
 
+      SubmissionResultDTO submissionResult = testService.executeCode(dto.code(), exercise);
       var newAnswer = new Answer(
         dto.code(),
-        dto.status(),
-        dto.feedback(),
+        submissionResult.globalStatus(),
+        submissionResult.feedback(),
         user,
         exercise
       );
-
+      for (SubmissionResultDTO.TestResultDTO resultDTO : submissionResult.results()) {
+        var testCase = testCaseRepository.findById(resultDTO.testCaseId())
+          .orElseThrow(() -> new NotFoundException("TestCase non trouvé"));
+        new AnswerResult(
+          resultDTO.passed(),
+          resultDTO.message(),
+          resultDTO.hint(),
+          0,
+          testCase,
+          newAnswer
+        );
+      }
       var saved = answerRepository.save(newAnswer);
-      return Response.status(Response.Status.CREATED).entity(saved).build();
+      return Response.status(Response.Status.CREATED).entity(submissionResult).build();
     } catch (Exception e) {
       System.err.println("Erreur lors de la création : " + e.getMessage());
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR)

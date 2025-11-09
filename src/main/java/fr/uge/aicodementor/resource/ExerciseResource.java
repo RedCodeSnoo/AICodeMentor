@@ -1,9 +1,15 @@
 package fr.uge.aicodementor.resource;
 
-import fr.uge.aicodementor.dto.CreateExerciseDTO;
+import fr.uge.aicodementor.dto.CreateExercisePromptDTO;
+import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
+import fr.uge.aicodementor.entity.Difficulty;
 import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.entity.TestCase;
 import fr.uge.aicodementor.repository.ExerciseRepository;
+import fr.uge.aicodementor.repository.TestCaseRepository;
 import fr.uge.aicodementor.repository.UserRepository;
+import fr.uge.aicodementor.service.LLMService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -27,30 +33,48 @@ public class ExerciseResource {
   @Inject
   private UserRepository userRepository;
 
+  @Inject
+  private LLMService llmService;
+
+  @Inject
+  private TestCaseRepository testCaseRepository;
+
   @POST
   @Transactional
-  @Operation(summary = "Créer un exercice", description = "Ajoute un nouvel exercice dans la base de données")
+  @Operation(summary = "Génère un exercice via LLM", description = "Crée un exercice complet à partir d'un prompt.")
   public Response createExercise(
-    @RequestBody(description = "Données du nouvel exercice", required = true)
-    CreateExerciseDTO dto
+    @RequestBody(description = "Prompt de l'enseignant et son ID", required = true)
+    CreateExercisePromptDTO dto
   ) {
     try {
-
-      var creator = userRepository.findById(dto.createdById())
+      var creator = userRepository.findById(dto.teacherId())
         .orElseThrow(() -> new NotFoundException("Utilisateur créateur introuvable"));
 
+      LLMGenerationResultDTO result = llmService.generateExercise(dto.prompt());
+
       Exercise newExercise = new Exercise(
-        dto.title(),
-        dto.description(),
-        dto.difficulty(),
-        dto.language(),
-        dto.functionSignature(),
-        dto.solutionCode(),
+        result.title(),
+        result.description(),
+        Difficulty.valueOf(result.difficulty()),
+        Language.valueOf(result.language()),
+        result.functionSignature(),
+        result.solutionCode(),
         creator
       );
 
-      Exercise saved = exerciseRepository.save(newExercise);
-      return Response.status(Response.Status.CREATED).entity(saved).build();
+      Exercise savedExercise = exerciseRepository.save(newExercise);
+      int order = 1;
+      for (LLMGenerationResultDTO.TestCaseDTO testCaseDTO : result.testCases()) {
+        TestCase newTest = new TestCase(
+          testCaseDTO.input(),
+          testCaseDTO.expectedOutput(),
+          order++,
+          testCaseDTO.visible(),
+          savedExercise
+        );
+        testCaseRepository.save(newTest);
+      }
+      return Response.status(Response.Status.CREATED).entity(savedExercise).build();
     } catch (Exception e) {
       System.err.println("Erreur lors de la création : " + e.getMessage());
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR)

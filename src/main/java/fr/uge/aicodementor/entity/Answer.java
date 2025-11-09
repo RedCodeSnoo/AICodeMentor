@@ -59,8 +59,8 @@ public final class Answer {
     this.exercise = Objects.requireNonNull(exercise);
     this.answeredAt = LocalDateTime.now();
 
-    this.answeredBy.internalAddAnswer(this);
-    this.exercise.internalAddAnswer(this);
+    //this.answeredBy.internalAddAnswer(this);
+    //this.exercise.internalAddAnswer(this);
   }
 
 

@@ -45,7 +45,7 @@ public final class TestCase {
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
-    this.exercise.internalAddTestCase(this);
+    //this.exercise.internalAddTestCase(this);
   }
 
   public Long getId() {

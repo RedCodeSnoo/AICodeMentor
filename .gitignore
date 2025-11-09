@@ -44,3 +44,4 @@ db
 # Dépendances et build Front-end
 /src/main/frontend/node_modules/
 /src/main/frontend/dist/
+node_modules/

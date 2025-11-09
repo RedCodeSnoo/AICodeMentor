@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -26,4 +27,10 @@ public class UserRepository {
     entityManager.persist(user);
     return user;
   }
+
+  public List<User> findAll() {
+    return entityManager.createQuery("SELECT u FROM User u", User.class)
+      .getResultList();
+  }
+
 }
