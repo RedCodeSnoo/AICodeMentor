@@ -40,7 +40,6 @@ public class ExerciseResource {
   private TestCaseRepository testCaseRepository;
 
   @POST
-  @Transactional
   @Operation(summary = "Génère un exercice via LLM", description = "Crée un exercice complet à partir d'un prompt.")
   public Response createExercise(
     @RequestBody(description = "Prompt de l'enseignant et son ID", required = true)
@@ -63,9 +62,12 @@ public class ExerciseResource {
       );
 
       Exercise savedExercise = exerciseRepository.save(newExercise);
+
+
+
       int order = 1;
-      for (LLMGenerationResultDTO.TestCaseDTO testCaseDTO : result.testCases()) {
-        TestCase newTest = new TestCase(
+      for (var testCaseDTO : result.testCases()) {
+        var newTest = new TestCase(
           testCaseDTO.input(),
           testCaseDTO.expectedOutput(),
           order++,
@@ -74,6 +76,8 @@ public class ExerciseResource {
         );
         testCaseRepository.save(newTest);
       }
+
+
       return Response.status(Response.Status.CREATED).entity(savedExercise).build();
     } catch (Exception e) {
       System.err.println("Erreur lors de la création : " + e.getMessage());

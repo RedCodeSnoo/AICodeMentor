@@ -130,6 +130,13 @@
             <version>${helidon.version}</version>
             <scope>test</scope>
         </dependency>
+
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20240303</version>
+        </dependency>
+
     </dependencies>
 
     <build>
@@ -219,6 +226,85 @@
                     </execution>
                 </executions>
             </plugin>
+
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <!-- 1️⃣ Installation automatique d’Ollama si absent -->
+                    <execution>
+                        <id>install-ollama</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <arguments>
+                                <argument>-c</argument>
+                                <argument>
+                                    if ! command -v ollama &gt;/dev/null; then
+                                    echo "⚙️ Installation d'Ollama...";
+                                    curl -fsSL https://ollama.com/install.sh | sh;
+                                    else
+                                    echo "✅ Ollama déjà installé";
+                                    fi
+                                </argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+
+                    <!-- 2️⃣ Téléchargement automatique du modèle -->
+                    <execution>
+                        <id>pull-ollama-model</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <arguments>
+                                <argument>-c</argument>
+                                <argument>
+                                    echo "📦 Vérification du modèle phi3...";
+                                    if ! ollama list | grep -q "phi3"; then
+                                    echo "⬇️ Téléchargement du modèle phi3...";
+                                    ollama pull phi3;
+                                    else
+                                    echo "✅ Modèle phi3 déjà présent";
+                                    fi
+                                </argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+
+                    <!-- 3️⃣ Démarrage automatique du serveur Ollama -->
+                    <execution>
+                        <id>start-ollama</id>
+                        <phase>pre-integration-test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <arguments>
+                                <argument>-c</argument>
+                                <argument>
+                                    if ! pgrep -x ollama &gt;/dev/null; then
+                                    echo "🚀 Démarrage du serveur Ollama...";
+                                    nohup ollama serve &gt; /tmp/ollama.log 2&gt;&amp;1 &amp;;
+                                    sleep 3;
+                                    else
+                                    echo "🟢 Ollama déjà en cours d'exécution";
+                                    fi
+                                </argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
         </plugins>
     </build>
 </project>
