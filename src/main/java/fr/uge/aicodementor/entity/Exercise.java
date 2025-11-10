@@ -84,7 +84,7 @@ public final class Exercise {
     this.createdBy = Objects.requireNonNull(createdBy);
     this.createdAt = LocalDateTime.now();
     this.published = false;
-    this.createdBy.internalAddExercise(this);
+//    this.createdBy.internalAddExercise(this);
   }
 
   public Long getId() {
