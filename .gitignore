@@ -45,3 +45,4 @@ db
 /src/main/frontend/node_modules/
 /src/main/frontend/dist/
 node_modules/
+models/
