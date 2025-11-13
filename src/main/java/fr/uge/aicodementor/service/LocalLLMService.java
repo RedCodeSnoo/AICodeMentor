@@ -19,6 +19,7 @@ public class LocalLLMService implements LLMService {
 
       this.model = new LlamaModel(modelParams);
 
+
     } catch (Exception e) {
       throw new IllegalStateException("Impossible de charger Qwen.gguf", e);
     }
@@ -108,8 +109,4 @@ public class LocalLLMService implements LLMService {
     );
   }
 
-  @PreDestroy
-  public void close() {
-    model.close();
-  }
 }
