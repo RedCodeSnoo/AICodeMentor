@@ -16,10 +16,7 @@ public class LocalLLMService implements LLMService {
   public LocalLLMService() {
     try {
       var modelParams = new ModelParameters().setModel("./models/qwen.gguf");
-
       this.model = new LlamaModel(modelParams);
-
-
     } catch (Exception e) {
       throw new IllegalStateException("Impossible de charger Qwen.gguf", e);
     }
@@ -42,9 +39,7 @@ public class LocalLLMService implements LLMService {
             { "input": "...", "expectedOutput": "...", "visible": true }
           ]
         }
-        Ne réponds jamais en dehors du JSON.
         User: %s
-        Llama:
         """.formatted(prompt);
 
     var infer = new InferenceParameters(conversation)
@@ -52,27 +47,27 @@ public class LocalLLMService implements LLMService {
       .setPenalizeNl(true)
       .setStopStrings("User:");
 
-    StringBuilder rawOutput = new StringBuilder();
+    var rawOutput = new StringBuilder();
     for (var chunk : model.generate(infer)) {
       rawOutput.append(chunk.toString());
     }
 
-    String result = rawOutput.toString().trim();
+    var result = rawOutput.toString().trim();
 
-    // Nettoyage de sécurité (si le modèle ajoute "Llama:", "```", etc.)
+
     result = result
       .replace("Llama:", "")
       .replace("```json", "")
       .replace("```", "")
       .trim();
-// Extraction du JSON strict (entre { ... })
+
     int start = result.indexOf('{');
     int end = result.lastIndexOf('}');
     if (start < 0 || end < 0 || end <= start) {
       throw new RuntimeException("Le modèle n’a pas renvoyé de JSON valide : " + result);
     }
 
-    String json = result.substring(start, end + 1);
+    var json = result.substring(start, end + 1);
 
     // Parsing JSON → DTO
     var jsonObj = new org.json.JSONObject(json);
@@ -83,9 +78,7 @@ public class LocalLLMService implements LLMService {
     var language = jsonObj.getString("language");
     var functionSignature = jsonObj.getString("functionSignature");
     var solutionCode = jsonObj.getString("solutionCode");
-
     var testCasesJson = jsonObj.getJSONArray("testCases");
-
     var testCases = new java.util.ArrayList<LLMGenerationResultDTO.TestCaseDTO>();
 
     for (int i = 0; i < testCasesJson.length(); i++) {
@@ -107,6 +100,11 @@ public class LocalLLMService implements LLMService {
       solutionCode,
       testCases
     );
+  }
+
+  @PreDestroy
+  void close() {
+    if (model != null) model.close();
   }
 
 }
