@@ -1,42 +1,110 @@
 package fr.uge.aicodementor.service;
 
+import de.kherud.llama.InferenceParameters;
+import de.kherud.llama.LlamaModel;
+import de.kherud.llama.ModelParameters;
+
+import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.net.http.*;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 
 @ApplicationScoped
-public class LocalLLMService {
+public class LocalLLMService implements LLMService {
 
-  private static final String API_URL = "http://localhost:11434/api/chat";
+  private final LlamaModel model;
 
-  public void testLLMConnection() {
+  public LocalLLMService() {
     try {
-      var client = HttpClient.newHttpClient();
-
-      var json = """
-        {
-          "model": "phi3",
-          "messages": [
-            {"role": "user", "content": "Dis-moi bonjour depuis le LLM local."}
-          ]
-        }
-      """;
-
-      var request = HttpRequest.newBuilder()
-        .uri(URI.create(API_URL))
-        .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-        .build();
-
-      var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-      System.out.println("✅ Réponse du modèle local :");
-      System.out.println(response.body());
-
+      var modelParams = new ModelParameters().setModel("./models/qwen.gguf");
+      this.model = new LlamaModel(modelParams);
     } catch (Exception e) {
-      System.err.println("❌ Erreur : impossible de contacter le LLM local");
-      e.printStackTrace();
+      throw new IllegalStateException("Impossible de charger Qwen.gguf", e);
     }
   }
+
+  @Override
+  public LLMGenerationResultDTO generateExercise(String prompt) {
+
+    // Contexte initial similaire à ton exemple
+    String conversation = """
+        System: Tu génères un exercice de programmation et tu réponds UNIQUEMENT avec un JSON strict :
+        {
+          "title": "...",
+          "description": "...",
+          "difficulty": "EASY|MEDIUM|HARD",
+          "language": "JAVA|PYTHON|C",
+          "functionSignature": "...",
+          "solutionCode": "...",
+          "testCases": [
+            { "input": "...", "expectedOutput": "...", "visible": true }
+          ]
+        }
+        User: %s
+        """.formatted(prompt);
+
+    var infer = new InferenceParameters(conversation)
+      .setTemperature(0.7f)
+      .setPenalizeNl(true)
+      .setStopStrings("User:");
+
+    var rawOutput = new StringBuilder();
+    for (var chunk : model.generate(infer)) {
+      rawOutput.append(chunk.toString());
+    }
+
+    var result = rawOutput.toString().trim();
+
+
+    result = result
+      .replace("Llama:", "")
+      .replace("```json", "")
+      .replace("```", "")
+      .trim();
+
+    int start = result.indexOf('{');
+    int end = result.lastIndexOf('}');
+    if (start < 0 || end < 0 || end <= start) {
+      throw new RuntimeException("Le modèle n’a pas renvoyé de JSON valide : " + result);
+    }
+
+    var json = result.substring(start, end + 1);
+
+    // Parsing JSON → DTO
+    var jsonObj = new org.json.JSONObject(json);
+
+    var title = jsonObj.getString("title");
+    var description = jsonObj.getString("description");
+    var difficulty = jsonObj.getString("difficulty");
+    var language = jsonObj.getString("language");
+    var functionSignature = jsonObj.getString("functionSignature");
+    var solutionCode = jsonObj.getString("solutionCode");
+    var testCasesJson = jsonObj.getJSONArray("testCases");
+    var testCases = new java.util.ArrayList<LLMGenerationResultDTO.TestCaseDTO>();
+
+    for (int i = 0; i < testCasesJson.length(); i++) {
+      var t = testCasesJson.getJSONObject(i);
+      testCases.add(new LLMGenerationResultDTO.TestCaseDTO(
+        t.getString("input"),
+        t.getString("expectedOutput"),
+        t.optBoolean("visible", true)
+      ));
+    }
+
+    // Construction de l’objet final DTO
+    return new LLMGenerationResultDTO(
+      title,
+      description,
+      difficulty,
+      language,
+      functionSignature,
+      solutionCode,
+      testCases
+    );
+  }
+
+  @PreDestroy
+  void close() {
+    if (model != null) model.close();
+  }
+
 }
