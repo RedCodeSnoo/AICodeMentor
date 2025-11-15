@@ -1,110 +1,122 @@
 package fr.uge.aicodementor.service;
 
-import de.kherud.llama.InferenceParameters;
 import de.kherud.llama.LlamaModel;
 import de.kherud.llama.ModelParameters;
-
+import de.kherud.llama.InferenceParameters;
+import de.kherud.llama.LlamaOutput;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @ApplicationScoped
 public class LocalLLMService implements LLMService {
 
-  private final LlamaModel model;
+  private static final int MAX_RETRIES = 5;
+  private LlamaModel model;
 
-  public LocalLLMService() {
+  @PostConstruct
+  public void init() {
     try {
-      var modelParams = new ModelParameters().setModel("./models/qwen.gguf");
-      this.model = new LlamaModel(modelParams);
+      model = new LlamaModel(new ModelParameters().setModel("./models/qwen.gguf"));
+      System.out.println("[LLMService] Modèle Qwen chargé !");
     } catch (Exception e) {
       throw new IllegalStateException("Impossible de charger Qwen.gguf", e);
     }
   }
 
+  @PreDestroy
+  public void destroy() {
+    if (model != null) {
+      model.close();
+    }
+  }
+
   @Override
   public LLMGenerationResultDTO generateExercise(String prompt) {
+    String lastResponse = null;
+    String currentPrompt = prompt;
 
-    // Contexte initial similaire à ton exemple
-    String conversation = """
-        System: Tu génères un exercice de programmation et tu réponds UNIQUEMENT avec un JSON strict :
-        {
-          "title": "...",
-          "description": "...",
-          "difficulty": "EASY|MEDIUM|HARD",
-          "language": "JAVA|PYTHON|C",
-          "functionSignature": "...",
-          "solutionCode": "...",
-          "testCases": [
-            { "input": "...", "expectedOutput": "...", "visible": true }
-          ]
-        }
-        User: %s
-        """.formatted(prompt);
+    for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        System.out.println("[LLM] Tentative " + attempt + "/" + MAX_RETRIES);
+        lastResponse = callModel(currentPrompt);
+        return parseJSON(lastResponse);
+      } catch (Exception e) {
+        System.err.println("[LLM] Erreur tentative " + attempt + ": " + e.getMessage());
+        currentPrompt = buildRetryPrompt(lastResponse, e.getMessage());
+      }
+    }
+    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
+  }
 
-    var infer = new InferenceParameters(conversation)
-      .setTemperature(0.7f)
-      .setPenalizeNl(true)
-      .setStopStrings("User:");
+  private String callModel(String userPrompt) {
+    String systemPrompt = """
+                Tu es un générateur d'exercices Java.
+                Réponds UNIQUEMENT avec un JSON valide sur UNE SEULE LIGNE.
+                Format requis:
+                {"title":"...","description":"...","difficulty":"EASY|MEDIUM|HARD","language":"JAVA",
+                "functionSignature":"...","solutionCode":"...","testCases":[{"input":"...","expectedOutput":"...","visible":true}]}
+                """;
 
-    var rawOutput = new StringBuilder();
-    for (var chunk : model.generate(infer)) {
-      rawOutput.append(chunk.toString());
+    String fullPrompt = String.format(
+      "<|system|>\n%s<|end|>\n<|user|>\n%s<|end|>\n<|assistant|>\n",
+      systemPrompt, userPrompt
+    );
+
+    var inferParams = new InferenceParameters(fullPrompt)
+      .setTemperature(0.5f)
+      .setStopStrings("<|end|>", "<|endoftext|>");
+
+    StringBuilder sb = new StringBuilder();
+    for (LlamaOutput output : model.generate(inferParams)) {
+      sb.append(output.toString());
+    }
+    return sb.toString().replaceAll("(?s)```.*?\\n", "").trim();
+  }
+
+  private LLMGenerationResultDTO parseJSON(String raw) {
+    int start = raw.indexOf('{');
+    int end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      throw new RuntimeException("JSON non trouvé : " + raw);
     }
 
-    var result = rawOutput.toString().trim();
+    JSONObject obj = new JSONObject(raw.substring(start, end + 1));
+    String title = obj.getString("title").trim();
+    String description = obj.getString("description").trim();
+    String difficulty = obj.getString("difficulty").trim();
+    String language = obj.getString("language").trim();
+    String functionSignature = obj.getString("functionSignature").trim();
+    String solutionCode = obj.getString("solutionCode").trim();
 
-
-    result = result
-      .replace("Llama:", "")
-      .replace("```json", "")
-      .replace("```", "")
-      .trim();
-
-    int start = result.indexOf('{');
-    int end = result.lastIndexOf('}');
-    if (start < 0 || end < 0 || end <= start) {
-      throw new RuntimeException("Le modèle n’a pas renvoyé de JSON valide : " + result);
-    }
-
-    var json = result.substring(start, end + 1);
-
-    // Parsing JSON → DTO
-    var jsonObj = new org.json.JSONObject(json);
-
-    var title = jsonObj.getString("title");
-    var description = jsonObj.getString("description");
-    var difficulty = jsonObj.getString("difficulty");
-    var language = jsonObj.getString("language");
-    var functionSignature = jsonObj.getString("functionSignature");
-    var solutionCode = jsonObj.getString("solutionCode");
-    var testCasesJson = jsonObj.getJSONArray("testCases");
-    var testCases = new java.util.ArrayList<LLMGenerationResultDTO.TestCaseDTO>();
-
+    JSONArray testCasesJson = obj.getJSONArray("testCases");
+    List<LLMGenerationResultDTO.TestCaseDTO> testCases = new ArrayList<>();
     for (int i = 0; i < testCasesJson.length(); i++) {
-      var t = testCasesJson.getJSONObject(i);
+      JSONObject t = testCasesJson.getJSONObject(i);
       testCases.add(new LLMGenerationResultDTO.TestCaseDTO(
-        t.getString("input"),
-        t.getString("expectedOutput"),
+        t.getString("input").trim(),
+        t.getString("expectedOutput").trim(),
         t.optBoolean("visible", true)
       ));
     }
-
-    // Construction de l’objet final DTO
+    if (testCases.isEmpty()) {
+      throw new RuntimeException("Aucun test case dans le JSON généré !");
+    }
     return new LLMGenerationResultDTO(
-      title,
-      description,
-      difficulty,
-      language,
-      functionSignature,
-      solutionCode,
-      testCases
+      title, description, difficulty, language, functionSignature, solutionCode, testCases
     );
   }
 
-  @PreDestroy
-  void close() {
-    if (model != null) model.close();
+  private String buildRetryPrompt(String lastResponse, String error) {
+    String snippet = (lastResponse != null && lastResponse.length() > 300)
+      ? lastResponse.substring(0, 300)
+      : (lastResponse != null ? lastResponse : "");
+    return "Erreur: " + error + "\nRéponse invalide: " + snippet + "\nRefais un JSON complet et valide sur une seule ligne.";
   }
-
 }

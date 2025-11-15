@@ -30,7 +30,7 @@ public final class Exercise {
   @Column(length = 50)
   private final Language language;
 
-  @Column(name = "function_signature", length = 255)
+  @Column(columnDefinition = "CLOB")
   private String functionSignature;
 
   @Column(name = "solution_code", columnDefinition = "CLOB")
