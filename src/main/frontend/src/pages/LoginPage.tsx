@@ -37,11 +37,24 @@ export function LoginPage() {
             <div className="box">
               {error && <div className="notification is-danger">{error}</div>}
               {!error && users.length === 0 && <p>Chargement des utilisateurs...</p>}
-              <div className="list is-hoverable">
+
+              <div className="buttons is-flex is-flex-direction-column">
                 {users.map(user => (
-                  <a className="list-item" key={user.id} onClick={() => login(user)}>
-                    Se connecter en tant que : <strong>{user.email}</strong> ({user.role})
-                  </a>
+                  <button
+                    key={user.id}
+                    className="button is-fullwidth is-medium mb-3"
+                    onClick={() => login(user)}
+                  >
+                    <span className="icon">
+                      <i className={`fas ${user.role === 'TEACHER' ? 'fa-chalkboard-teacher' : 'fa-user-graduate'}`}></i>
+                    </span>
+                    <span>
+                      <strong>{user.email}</strong>
+                      <span className={`tag ml-2 ${user.role === 'TEACHER' ? 'is-info' : 'is-success'}`}>
+                        {user.role === 'TEACHER' ? 'Enseignant' : 'Étudiant'}
+                      </span>
+                    </span>
+                  </button>
                 ))}
               </div>
             </div>
