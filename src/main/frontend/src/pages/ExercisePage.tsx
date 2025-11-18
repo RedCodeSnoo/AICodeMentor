@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useUser } from '../context/UserContext';
 
@@ -26,7 +26,8 @@ interface SubmissionResult {
 
 export function ExercisePage() {
   const { exerciseId } = useParams<{ exerciseId: string }>();
-  const { currentUser } = useUser();
+  const { currentUser, logout } = useUser();
+  const navigate = useNavigate();
 
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,11 @@ export function ExercisePage() {
 
   function handleEditorChange(value: string | undefined) {
     setCode(value || "");
+  }
+
+  function handleLogout() {
+    logout();
+    navigate('/login');
   }
 
   async function handleSubmit() {
@@ -123,10 +129,49 @@ export function ExercisePage() {
   return (
     <section className="section">
       <div className="container">
-        <h1 className="title">{exercise.title}</h1>
+        {/* Header avec titre et bouton de déconnexion */}
+        <div className="level mb-5">
+          <div className="level-left">
+            <div className="level-item">
+              <h1 className="title">{exercise.title}</h1>
+            </div>
+          </div>
+          <div className="level-right">
+            <div className="level-item">
+              <div className="buttons">
+                <button
+                  className="button is-light"
+                  onClick={() => navigate('/')}
+                >
+                  <span>Retour aux exercices</span>
+                </button>
+                {currentUser && (
+                  <button
+                    className="button is-danger is-light"
+                    onClick={handleLogout}
+                  >
+                    <span>Déconnexion</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Informations utilisateur */}
+        {currentUser && (
+          <div className="notification is-info is-light mb-4">
+            <strong>Connecté en tant que :</strong> {currentUser.email}
+            <span className={`tag ml-2 ${currentUser.role === 'TEACHER' ? 'is-info' : 'is-success'}`}>
+              {currentUser.role === 'TEACHER' ? 'Enseignant' : 'Étudiant'}
+            </span>
+          </div>
+        )}
+
         <div className="content">
           <p>{exercise.description}</p>
         </div>
+
         <h2 className="subtitle is-4">Votre Code</h2>
         <div className="box" style={{ padding: 0 }}>
           <Editor
@@ -138,12 +183,13 @@ export function ExercisePage() {
           />
         </div>
         <button
-          className={`button is-primary ${isSubmitting ? 'is-loading' : ''}`}
+          className={`button is-primary is-medium ${isSubmitting ? 'is-loading' : ''}`}
           onClick={handleSubmit}
           disabled={isSubmitting}
         >
-          Soumettre la solution
+          <span>Soumettre la solution</span>
         </button>
+
         {submissionResult && (
           <div style={{ marginTop: '20px' }}>
             <div className={`notification ${
@@ -154,27 +200,35 @@ export function ExercisePage() {
               <p className="is-size-5 has-text-weight-bold">{submissionResult.feedback}</p>
             </div>
             {submissionResult.results && submissionResult.results.length > 0 && (
-              <table className="table is-fullwidth is-bordered">
+              <table className="table is-fullwidth is-bordered is-striped">
                 <thead>
                   <tr>
                     <th>Test</th>
                     <th>Résultat</th>
-                    <th>Indice (tel que demandé par le sujet)</th>
+                    <th>Indice</th>
                   </tr>
                 </thead>
                 <tbody>
                   {submissionResult.results.map((res) => (
                     <tr key={res.testCaseId}>
-                      <td>Test (ID: {res.testCaseId})</td>
+                      <td>Test #{res.testCaseId}</td>
                       <td>
                         {res.passed ? (
-                          <span className="tag is-success">Réussi</span>
+                          <span className="tag is-success is-medium">
+                            <span>Réussi</span>
+                          </span>
                         ) : (
-                          <span className="tag is-danger">Échoué</span>
+                          <span className="tag is-danger is-medium">
+                            <span>Échoué</span>
+                          </span>
                         )}
                       </td>
                       <td>
-                        {res.passed ? 'OK' : res.hint}
+                        {res.passed ? (
+                          <span className="has-text-success">✓ Parfait !</span>
+                        ) : (
+                          <span className="has-text-danger">{res.hint}</span>
+                        )}
                       </td>
                     </tr>
                   ))}
