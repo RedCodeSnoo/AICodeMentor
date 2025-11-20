@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useUser } from '../context/UserContext';
 import { Navigate } from 'react-router-dom';
+import { Link } from "react-router-dom";
 
 interface User {
   id: number;
@@ -56,6 +57,11 @@ export function LoginPage() {
                     </span>
                   </button>
                 ))}
+              </div>
+              <div className="has-text-centered mt-4">
+                <Link to="/register" className="button is-link is-light">
+                  Créer un compte
+                </Link>
               </div>
             </div>
           </div>

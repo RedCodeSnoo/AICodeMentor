@@ -3,6 +3,7 @@ import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import { ExercisePage } from './pages/ExercisePage';
 import { LoginPage } from './pages/LoginPage';
 import { useUser } from './context/UserContext';
+import { RegisterPage } from "./pages/RegisterPage";
 
 interface Exercise {
   id: number;
@@ -162,6 +163,7 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
 
       <Route
         path="/"
