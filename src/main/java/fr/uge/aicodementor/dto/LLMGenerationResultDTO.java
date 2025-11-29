@@ -12,8 +12,7 @@ public record LLMGenerationResultDTO(
   List<TestCaseDTO> testCases
 ) {
   public record TestCaseDTO(
-    String input,
-    String expectedOutput,
+    String junitCode,
     boolean visible
   ) {}
 }

@@ -13,13 +13,14 @@ public class MockTestExecutionService implements TestExecutionService {
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
     try {
-      Thread.sleep(2000);
+      Thread.sleep(2000); // Simulation attente
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
     List<SubmissionResultDTO.TestResultDTO> testResults = new ArrayList<>();
     int passedCount = 0;
     List<TestCase> testCases = exercise.getTestCases();
+
     for (int i = 0; i < testCases.size(); i++) {
       TestCase tc = testCases.get(i);
       if (i == 0) {
@@ -34,16 +35,17 @@ public class MockTestExecutionService implements TestExecutionService {
         testResults.add(new SubmissionResultDTO.TestResultDTO(
           tc.getId(),
           false,
-          "AssertionFailedError: expected: <4> but was: <0>",
-          "Indice (du LLM) : As-tu pensé au cas où le tableau est trié à l'envers ?"
+          "AssertionFailedError: expected: <true> but was: <false>",
+          "Indice : Vérifie ton code JUnit (Ceci est un Mock)"
         ));
       }
     }
     if (testCases.isEmpty()) {
-      return new SubmissionResultDTO("COMPLETED", "Code soumis, mais aucun test n'était défini.", new ArrayList<>());
+      return new SubmissionResultDTO("COMPLETED", "Aucun test défini.", new ArrayList<>());
     }
-    String feedback = String.format("%d tests sur %d ont réussi.", passedCount, testCases.size());
     String globalStatus = (passedCount == testCases.size()) ? "COMPLETED" : "FAILED";
+    String feedback = String.format("%d tests JUnit sur %d ont réussi.", passedCount, testCases.size());
+
     return new SubmissionResultDTO(globalStatus, feedback, testResults);
   }
 }

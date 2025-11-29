@@ -1,10 +1,7 @@
 package fr.uge.aicodementor.dto;
 
-import fr.uge.aicodementor.entity.Exercise;
-
 public record CreateTestCaseDTO(
-  String input,
-  String expectedOutput,
+  String junitCode,
   int orderIndex,
   boolean visible,
   Long exerciseId

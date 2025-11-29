@@ -1,12 +1,9 @@
 package fr.uge.aicodementor.resource;
 
-import fr.uge.aicodementor.dto.CreateExerciseDTO;
 import fr.uge.aicodementor.dto.CreateTestCaseDTO;
-import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.TestCase;
 import fr.uge.aicodementor.repository.ExerciseRepository;
 import fr.uge.aicodementor.repository.TestCaseRepository;
-import fr.uge.aicodementor.repository.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -15,8 +12,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
-
-import java.util.List;
 
 @Path("/api/testcases")
 @ApplicationScoped
@@ -32,19 +27,17 @@ public class TestCaseResource {
 
   @POST
   @Transactional
-  @Operation(summary = "Créer un Test Case", description = "Ajoute un nouveau test case dans la base de données")
+  @Operation(summary = "Créer un Test Case", description = "Ajoute un nouveau test case JUnit")
   public Response create(
     @RequestBody(description = "Données du nouveau test case", required = true)
     CreateTestCaseDTO dto
   ) {
     try {
-
       var exercise = exerciseRepository.findById(dto.exerciseId())
         .orElseThrow(() -> new NotFoundException("Exercice lié introuvable"));
 
       TestCase newTestCase = new TestCase(
-        dto.input(),
-        dto.expectedOutput(),
+        dto.junitCode(),
         dto.orderIndex(),
         dto.visible(),
         exercise
@@ -76,7 +69,7 @@ public class TestCaseResource {
 
   @GET
   @Path("/exercise/{id}")
-  @Operation(summary = "Trouver les test cases d'un exercice", description = "Récupère tous les test cases d'un exercice par son Id.")
+  @Operation(summary = "Trouver les test cases d'un exercice", description = "Récupère tous les tests d'un exercice.")
   public Response getByExercise(@PathParam("id") Long id) {
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercice non trouvé avec l'ID: " + id));

@@ -61,7 +61,8 @@ public class LocalLLMService implements LLMService {
                 Réponds UNIQUEMENT avec un JSON valide sur UNE SEULE LIGNE.
                 Format requis:
                 {"title":"...","description":"...","difficulty":"EASY|MEDIUM|HARD","language":"JAVA",
-                "functionSignature":"...","solutionCode":"...","testCases":[{"input":"...","expectedOutput":"...","visible":true}]}
+                "functionSignature":"...","solutionCode":"...","testCases":[{"junitCode":"@Test void test()...","visible":true}]}
+                Génère des tests unitaires JUnit 5 complets dans le champ junitCode.
                 """;
 
     String fullPrompt = String.format(
@@ -100,8 +101,7 @@ public class LocalLLMService implements LLMService {
     for (int i = 0; i < testCasesJson.length(); i++) {
       JSONObject t = testCasesJson.getJSONObject(i);
       testCases.add(new LLMGenerationResultDTO.TestCaseDTO(
-        t.getString("input").trim(),
-        t.getString("expectedOutput").trim(),
+        t.getString("junitCode").trim(),
         t.optBoolean("visible", true)
       ));
     }
@@ -117,6 +117,6 @@ public class LocalLLMService implements LLMService {
     String snippet = (lastResponse != null && lastResponse.length() > 300)
       ? lastResponse.substring(0, 300)
       : (lastResponse != null ? lastResponse : "");
-    return "Erreur: " + error + "\nRéponse invalide: " + snippet + "\nRefais un JSON complet et valide sur une seule ligne.";
+    return "Erreur: " + error + "\nRéponse invalide: " + snippet + "\nRefais un JSON complet et valide sur une seule ligne avec le champ junitCode.";
   }
 }

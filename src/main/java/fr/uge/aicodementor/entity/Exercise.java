@@ -28,7 +28,7 @@ public final class Exercise {
 
   @Enumerated(EnumType.STRING)
   @Column(length = 50)
-  private final Language language;
+  private Language language;
 
   @Column(columnDefinition = "CLOB")
   private String functionSignature;
@@ -84,109 +84,43 @@ public final class Exercise {
     this.createdBy = Objects.requireNonNull(createdBy);
     this.createdAt = LocalDateTime.now();
     this.published = false;
-//    this.createdBy.internalAddExercise(this);
   }
 
-  public Long getId() {
-    return id;
+  public void updateContent(String title, String description, Difficulty difficulty,
+                            Language language, String functionSignature, String solutionCode) {
+    this.title = Objects.requireNonNull(title);
+    this.description = Objects.requireNonNull(description);
+    this.difficulty = Objects.requireNonNull(difficulty);
+    this.language = Objects.requireNonNull(language);
+    this.functionSignature = Objects.requireNonNull(functionSignature);
+    this.solutionCode = Objects.requireNonNull(solutionCode);
   }
 
-  public String getTitle() {
-    return title;
+  public void clearTestCases() {
+    this.testCases.clear();
   }
 
-  public String getDescription() {
-    return description;
-  }
-
-  public Difficulty getDifficulty() {
-    return difficulty;
-  }
-
-  public Language getLanguage() {
-    return language;
-  }
-
-  public String getFunctionSignature() {
-    return functionSignature;
-  }
-
-  public String getSolutionCode() {
-    return solutionCode;
-  }
-
-  public LocalDateTime getCreatedAt() {
-    return createdAt;
-  }
-
-  public LocalDateTime getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public boolean isPublished() {
-    return published;
-  }
-
-  public User getCreatedBy() {
-    return createdBy;
-  }
-
-  public List<TestCase> getTestCases() {
-    return Collections.unmodifiableList(testCases);
-  }
-
-  public List<Answer> getAnswers() {
-    return Collections.unmodifiableList(answers);
-  }
-
-  public List<Concept> getConcepts() {
-    return Collections.unmodifiableList(concepts);
-  }
+  public Long getId() { return id; }
+  public String getTitle() { return title; }
+  public String getDescription() { return description; }
+  public Difficulty getDifficulty() { return difficulty; }
+  public Language getLanguage() { return language; }
+  public String getFunctionSignature() { return functionSignature; }
+  public String getSolutionCode() { return solutionCode; }
+  public LocalDateTime getCreatedAt() { return createdAt; }
+  public LocalDateTime getUpdatedAt() { return updatedAt; }
+  public boolean isPublished() { return published; }
+  public User getCreatedBy() { return createdBy; }
+  public List<TestCase> getTestCases() { return Collections.unmodifiableList(testCases); }
+  public List<Answer> getAnswers() { return Collections.unmodifiableList(answers); }
+  public List<Concept> getConcepts() { return Collections.unmodifiableList(concepts); }
 
   @PreUpdate
   private void onUpdate() {
     this.updatedAt = LocalDateTime.now();
   }
 
-  public void setTitle(String title) {
-    this.title = Objects.requireNonNull(title);
-  }
-
-  public void setDescription(String description) {
-    this.description = Objects.requireNonNull(description);
-  }
-
-  public void setDifficulty(Difficulty difficulty) {
-    this.difficulty = Objects.requireNonNull(difficulty);
-  }
-
-  public void setFunctionSignature(String functionSignature) {
-    this.functionSignature = Objects.requireNonNull(functionSignature);
-  }
-
-  public void setSolutionCode(String solutionCode) {
-    this.solutionCode = Objects.requireNonNull(solutionCode);
-  }
-
   public void setPublished(boolean published) {
     this.published = published;
-  }
-
-  public void internalAddTestCase(TestCase testCase) {
-    Objects.requireNonNull(testCase);
-    this.testCases.add(testCase);
-  }
-
-  public void internalAddAnswer(Answer answer) {
-    Objects.requireNonNull(answer);
-    this.answers.add(answer);
-  }
-
-  public void addConcept(Concept concept) {
-    Objects.requireNonNull(concept);
-    if (!this.concepts.contains(concept)) {
-      this.concepts.add(concept);
-      concept.internalAddExercise(this);
-    }
   }
 }

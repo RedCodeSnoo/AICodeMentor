@@ -2,6 +2,8 @@ package fr.uge.aicodementor.entity;
 
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
@@ -12,11 +14,8 @@ public final class TestCase {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private final Long id;
 
-  @Column(columnDefinition = "CLOB", nullable = false)
-  private final String input;
-
-  @Column(name = "expected_output", columnDefinition = "CLOB", nullable = false)
-  private final String expectedOutput;
+  @Column(name = "junit_code", columnDefinition = "CLOB", nullable = false)
+  private final String junitCode;
 
   @Column(name = "order_index", nullable = false)
   private final int orderIndex;
@@ -28,36 +27,32 @@ public final class TestCase {
   @JoinColumn(name = "exercise_id", nullable = false)
   private Exercise exercise;
 
+  @JsonbTransient
+  @OneToMany(mappedBy = "testCase", cascade = CascadeType.REMOVE, orphanRemoval = true)
+  private final List<AnswerResult> answerResults = new ArrayList<>();
+
   public TestCase() {
     this.id = null;
-    this.input = null;
-    this.expectedOutput = null;
+    this.junitCode = null;
     this.orderIndex = 0;
     this.visible = false;
     this.exercise = null;
   }
 
-  public TestCase(String input, String expectedOutput, int orderIndex,
-                  boolean visible, Exercise exercise) {
+  public TestCase(String junitCode, int orderIndex, boolean visible, Exercise exercise) {
     this.id = null;
-    this.input = Objects.requireNonNull(input);
-    this.expectedOutput = Objects.requireNonNull(expectedOutput);
+    this.junitCode = Objects.requireNonNull(junitCode);
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
-    //this.exercise.internalAddTestCase(this);
   }
 
   public Long getId() {
     return id;
   }
 
-  public String getInput() {
-    return input;
-  }
-
-  public String getExpectedOutput() {
-    return expectedOutput;
+  public String getJunitCode() {
+    return junitCode;
   }
 
   public int getOrderIndex() {
@@ -70,5 +65,9 @@ public final class TestCase {
 
   public Exercise getExercise() {
     return exercise;
+  }
+
+  public List<AnswerResult> getAnswerResults() {
+    return new ArrayList<>(answerResults);
   }
 }
