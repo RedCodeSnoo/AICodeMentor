@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -72,6 +73,7 @@ public final class Exercise {
     this.language = null;
   }
 
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
   public Exercise(String title, String description, Difficulty difficulty, Language language,
                   String functionSignature, String solutionCode, User createdBy) {
     this.id = null;
@@ -110,7 +112,10 @@ public final class Exercise {
   public LocalDateTime getCreatedAt() { return createdAt; }
   public LocalDateTime getUpdatedAt() { return updatedAt; }
   public boolean isPublished() { return published; }
+
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA")
   public User getCreatedBy() { return createdBy; }
+
   public List<TestCase> getTestCases() { return Collections.unmodifiableList(testCases); }
   public List<Answer> getAnswers() { return Collections.unmodifiableList(answers); }
   public List<Concept> getConcepts() { return Collections.unmodifiableList(concepts); }

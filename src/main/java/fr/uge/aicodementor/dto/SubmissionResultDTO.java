@@ -7,6 +7,10 @@ public record SubmissionResultDTO(
   String feedback,
   List<TestResultDTO> results
 ) {
+  public SubmissionResultDTO {
+    results = results == null ? List.of() : List.copyOf(results);
+  }
+
   public record TestResultDTO(
     Long testCaseId,
     boolean passed,

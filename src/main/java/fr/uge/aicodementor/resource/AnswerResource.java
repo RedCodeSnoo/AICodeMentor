@@ -74,7 +74,7 @@ public class AnswerResource {
           newAnswer
         );
       }
-      var saved = answerRepository.save(newAnswer);
+      answerRepository.save(newAnswer);
       return Response.status(Response.Status.CREATED).entity(submissionResult).build();
     } catch (Exception e) {
       System.err.println("Erreur lors de la création : " + e.getMessage());

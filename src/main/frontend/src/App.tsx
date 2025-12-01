@@ -23,16 +23,28 @@ function ExerciseList() {
   const { currentUser, logout } = useUser();
   const navigate = useNavigate();
 
-  const fetchExercises = async () => {
-    try {
-      const response = await fetch('/api/exercises');
-      if (response.ok) {
-        setExercises(await response.json());
-      }
-    } catch (err) { console.error(err); }
-  };
+  useEffect(() => {
+    if (!currentUser) return;
 
-  useEffect(() => { fetchExercises(); }, []);
+    let url = '/api/exercises';
+    if (currentUser.role === 'TEACHER') {
+        url = `/api/exercises/teacher/${currentUser.id}`;
+    }
+
+    fetch(url)
+      .then(res => {
+        if (!res.ok) throw new Error("Erreur chargement");
+        return res.json();
+      })
+      .then((data: Exercise[]) => {
+        if (currentUser.role === 'STUDENT') {
+            setExercises(data.filter(e => e.published));
+        } else {
+            setExercises(data);
+        }
+      })
+      .catch(err => console.error(err));
+  }, [currentUser]);
 
   const handleGenerateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,15 +70,10 @@ function ExerciseList() {
 
   if (!currentUser) return <Navigate to="/login" replace />;
 
-  const visibleExercises = currentUser.role === 'TEACHER'
-    ? exercises.filter(e => e.createdBy?.id === currentUser.id)
-    : exercises.filter(e => e.published);
-
   return (
     <section className="section">
       <div className="container">
 
-        {/* --- DÉBUT HEADER --- */}
         <div className="level mb-6">
           <div className="level-left">
             <div>
@@ -84,7 +91,6 @@ function ExerciseList() {
             </button>
           </div>
         </div>
-        {/* --- FIN HEADER --- */}
 
         {currentUser.role === 'TEACHER' && (
           <div className="box mb-6">
@@ -109,7 +115,7 @@ function ExerciseList() {
         )}
 
         <div className="columns is-multiline">
-            {visibleExercises.map(ex => (
+            {exercises.map(ex => (
               <div key={ex.id} className="column is-half">
                 <div className="card">
                   <header className="card-header">
@@ -131,7 +137,7 @@ function ExerciseList() {
                 </div>
               </div>
             ))}
-            {visibleExercises.length === 0 && <p>Aucun exercice trouvé.</p>}
+            {exercises.length === 0 && <p>Aucun exercice trouvé.</p>}
         </div>
       </div>
     </section>

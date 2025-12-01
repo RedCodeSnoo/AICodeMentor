@@ -86,6 +86,20 @@ public class ExerciseResource {
         .build());
   }
 
+  @GET
+  @Path("/teacher/{teacherId}")
+  @Operation(summary = "Exercices d'un enseignant", description = "Filtre les exercices par créateur.")
+  public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
+    if (teacherId == null) {
+      return Response.status(Response.Status.BAD_REQUEST).build();
+    }
+    List<Exercise> exercises = exerciseRepository.findAll().stream()
+      .filter(ex -> ex.getCreatedBy() != null)
+      .filter(ex -> java.util.Objects.equals(ex.getCreatedBy().getId(), teacherId))
+      .collect(Collectors.toList());
+    return Response.ok(exercises).build();
+  }
+
   @PUT
   @Path("/{id}")
   @Transactional

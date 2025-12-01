@@ -11,6 +11,10 @@ public record LLMGenerationResultDTO(
   String solutionCode,
   List<TestCaseDTO> testCases
 ) {
+  public LLMGenerationResultDTO {
+    testCases = testCases == null ? List.of() : List.copyOf(testCases);
+  }
+
   public record TestCaseDTO(
     String junitCode,
     boolean visible

@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ public final class TestCase {
     this.exercise = null;
   }
 
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
   public TestCase(String junitCode, int orderIndex, boolean visible, Exercise exercise) {
     this.id = null;
     this.junitCode = Objects.requireNonNull(junitCode);
@@ -47,25 +49,13 @@ public final class TestCase {
     this.exercise = Objects.requireNonNull(exercise);
   }
 
-  public Long getId() {
-    return id;
-  }
+  public Long getId() { return id; }
+  public String getJunitCode() { return junitCode; }
+  public int getOrderIndex() { return orderIndex; }
+  public boolean isVisible() { return visible; }
 
-  public String getJunitCode() {
-    return junitCode;
-  }
-
-  public int getOrderIndex() {
-    return orderIndex;
-  }
-
-  public boolean isVisible() {
-    return visible;
-  }
-
-  public Exercise getExercise() {
-    return exercise;
-  }
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA")
+  public Exercise getExercise() { return exercise; }
 
   public List<AnswerResult> getAnswerResults() {
     return new ArrayList<>(answerResults);

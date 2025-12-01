@@ -66,7 +66,7 @@ public class LocalLLMService implements LLMService {
                 """;
 
     String fullPrompt = String.format(
-      "<|system|>\n%s<|end|>\n<|user|>\n%s<|end|>\n<|assistant|>\n",
+      "<|system|>%n%s<|end|>%n<|user|>%n%s<|end|>%n<|assistant|>%n",
       systemPrompt, userPrompt
     );
 

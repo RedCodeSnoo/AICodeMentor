@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -49,6 +50,7 @@ public final class Answer {
     this.exercise = null;
   }
 
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA : identité de l'objet requise")
   public Answer(String code, String status, String feedback,
                 User answeredBy, Exercise exercise) {
     this.id = null;
@@ -58,51 +60,24 @@ public final class Answer {
     this.answeredBy = Objects.requireNonNull(answeredBy);
     this.exercise = Objects.requireNonNull(exercise);
     this.answeredAt = LocalDateTime.now();
-
-    //this.answeredBy.internalAddAnswer(this);
-    //this.exercise.internalAddAnswer(this);
   }
 
+  public Long getId() { return id; }
+  public String getCode() { return code; }
+  public String getStatus() { return status; }
+  public String getFeedback() { return feedback; }
+  public LocalDateTime getAnsweredAt() { return answeredAt; }
 
-  public Long getId() {
-    return id;
-  }
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA : identité de l'objet requise")
+  public User getAnsweredBy() { return answeredBy; }
 
-  public String getCode() {
-    return code;
-  }
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA : identité de l'objet requise")
+  public Exercise getExercise() { return exercise; }
 
-  public String getStatus() {
-    return status;
-  }
+  public List<AnswerResult> getResults() { return new ArrayList<>(results); }
 
-  public String getFeedback() {
-    return feedback;
-  }
-
-  public LocalDateTime getAnsweredAt() {
-    return answeredAt;
-  }
-
-  public User getAnsweredBy() {
-    return answeredBy;
-  }
-
-  public Exercise getExercise() {
-    return exercise;
-  }
-
-  public List<AnswerResult> getResults() {
-    return new ArrayList<>(results);
-  }
-
-  public void setStatus(String status) {
-    this.status = Objects.requireNonNull(status);
-  }
-
-  public void setFeedback(String feedback) {
-    this.feedback = Objects.requireNonNull(feedback);
-  }
+  public void setStatus(String status) { this.status = Objects.requireNonNull(status); }
+  public void setFeedback(String feedback) { this.feedback = Objects.requireNonNull(feedback); }
 
   public void internalAddResult(AnswerResult result) {
     Objects.requireNonNull(result);
