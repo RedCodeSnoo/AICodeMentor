@@ -42,44 +42,62 @@ public class AnswerResource {
 
   @POST
   @Transactional
-  @Operation(summary = "Soumet une réponse pour exécution", description = "Exécute le code, sauvegarde la réponse et les résultats des tests.")
-  public Response create(
-    @RequestBody(description = "Données de la nouvelle answer", required = true)
-    CreateAnswerDTO dto
-  ) {
+  @Operation(summary = "Soumet une réponse", description = "Compile, teste et sauvegarde le résultat.")
+  public Response create(@RequestBody CreateAnswerDTO dto) {
     try {
       var exercise = exerciseRepository.findById(dto.exerciseId())
-        .orElseThrow(() -> new NotFoundException("Exercice lié introuvable"));
+        .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
       var user = userRepository.findById(dto.answeredById())
-        .orElseThrow(() -> new NotFoundException("User lié introuvable"));
+        .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
 
-      SubmissionResultDTO submissionResult = testService.executeCode(dto.code(), exercise);
+      // 1. Exécution
+      SubmissionResultDTO resultDTO = testService.executeCode(dto.code(), exercise);
+
+      // 2. Création du Parent (Answer)
       var newAnswer = new Answer(
         dto.code(),
-        submissionResult.globalStatus(),
-        submissionResult.feedback(),
+        resultDTO.globalStatus(),
+        resultDTO.feedback(),
         user,
         exercise
       );
-      for (SubmissionResultDTO.TestResultDTO resultDTO : submissionResult.results()) {
-        var testCase = testCaseRepository.findById(resultDTO.testCaseId())
-          .orElseThrow(() -> new NotFoundException("TestCase non trouvé"));
-        new AnswerResult(
-          resultDTO.passed(),
-          resultDTO.message(),
-          resultDTO.hint(),
-          0,
-          testCase,
-          newAnswer
-        );
+
+      // 3. Création des Enfants (AnswerResult) uniquement si on a des tests liés
+      for (SubmissionResultDTO.TestResultDTO testRes : resultDTO.results()) {
+
+        // IMPORTANT : Ton entité interdit testCase = null.
+        // Si c'est une erreur globale (compilation), testCaseId sera null, donc on ne crée pas de Result detail.
+        if (testRes.testCaseId() != null) {
+
+          var linkedTestCase = testCaseRepository.findById(testRes.testCaseId())
+            .orElseThrow(() -> new NotFoundException("TestCase lié introuvable (ID: " + testRes.testCaseId() + ")"));
+
+          // Gestion des nulls pour respecter ton Objects.requireNonNull
+          String safeHint = (testRes.hint() == null) ? "Pas d'indice disponible." : testRes.hint();
+          String safeMessage = (testRes.message() == null) ? "" : testRes.message();
+
+          new AnswerResult(
+            testRes.passed(),
+            safeMessage,
+            safeHint,
+            0, // executionTimeMs (On met 0 pour l'instant, on pourra l'améliorer plus tard)
+            linkedTestCase,
+            newAnswer
+            // Note: Pas besoin de newAnswer.internalAddResult(...) ici,
+            // ton constructeur le fait déjà !
+          );
+        }
       }
+
       answerRepository.save(newAnswer);
-      return Response.status(Response.Status.CREATED).entity(submissionResult).build();
+
+      return Response.status(Response.Status.CREATED).entity(resultDTO).build();
+
     } catch (Exception e) {
-      System.err.println("Erreur lors de la création : " + e.getMessage());
+      e.printStackTrace();
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-        .entity("{\"message\":\"Erreur interne lors de la création de answer.\"}")
+        .entity("{\"message\":\"Erreur lors de l'exécution : " + e.getMessage() + "\"}")
         .build();
     }
   }
