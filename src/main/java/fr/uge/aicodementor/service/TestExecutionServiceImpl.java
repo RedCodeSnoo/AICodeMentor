@@ -4,9 +4,11 @@ import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.TestCase;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.launcher.TestExecutionListener;
+import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
-import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 
 import javax.tools.*;
@@ -21,26 +23,23 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
-    String className = "Exercise_" + System.nanoTime(); // Nom unique
+    String className = "Exercise_" + System.nanoTime();
 
     try {
-      // 1. Récupérer les tests
       List<TestCase> dbTestCases = exercise.getTestCases();
       if (dbTestCases == null || dbTestCases.isEmpty()) {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      // 2. Assembler le code
       String fullSource = assembleSource(className, studentCode, dbTestCases);
 
-      System.out.println("================ CODE GÉNÉRÉ (DÉBUT) ================");
+      // Debug
+      System.out.println("================ CODE SOURCE ================");
       System.out.println(fullSource);
-      System.out.println("================ CODE GÉNÉRÉ (FIN)   ================");
+      System.out.println("=============================================");
 
-      // 3. Compiler
       Class<?> compiledClass = compileInMemory(className, fullSource);
 
-      // 4. Exécuter
       return runJUnitTests(compiledClass, dbTestCases);
 
     } catch (CompilationException e) {
@@ -61,26 +60,21 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     extractImports(studentCode, imports, studentBody);
 
     sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-    // Imports obligatoires
     sb.append("import java.util.*;\n");
     sb.append("import java.util.stream.*;\n");
     sb.append("import java.util.function.*;\n");
     sb.append("import org.junit.jupiter.api.*;\n");
     sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
 
-    // Imports de l'étudiant (sans doublons)
     imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
 
     sb.append("\npublic class ").append(className).append(" {\n\n");
-
     sb.append("// --- STUDENT CODE ---\n");
     sb.append(studentBody).append("\n\n");
-
     sb.append("// --- TESTS ---\n");
     for (TestCase tc : tests) {
       sb.append(tc.getJunitCode()).append("\n\n");
     }
-
     sb.append("}\n");
     return sb.toString();
   }
@@ -99,13 +93,10 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   private Class<?> compileInMemory(String className, String sourceCode) throws CompilationException {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-
-    // Configuration du classpath actuel pour le compilateur
     List<String> options = new ArrayList<>();
     options.add("-classpath");
     options.add(System.getProperty("java.class.path"));
 
-    // FileManager custom qui écrit dans la RAM
     InMemoryFileManager fileManager = new InMemoryFileManager(compiler.getStandardFileManager(null, null, null));
     List<JavaFileObject> sourceFiles = Collections.singletonList(new InMemorySourceFile(className, sourceCode));
 
@@ -129,46 +120,86 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     }
   }
 
+  // ==================================================================================
+  // === RUNNER JUNIT (Adapté pour les Records) ===
+  // ==================================================================================
   private SubmissionResultDTO runJUnitTests(Class<?> testClass, List<TestCase> dbTestCases) {
     var launcher = LauncherFactory.create();
-    var listener = new SummaryGeneratingListener();
+
+    // Liste des résultats
+    List<SubmissionResultDTO.TestResultDTO> detailedResults = new ArrayList<>();
+
+    // Listener personnalisé
+    TestExecutionListener listener = new TestExecutionListener() {
+      @Override
+      public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
+        if (testIdentifier.isTest()) {
+
+          String methodName = testIdentifier.getDisplayName().replace("()", "");
+
+          // 1. Récupération ID
+          TestCase matchedTestCase = dbTestCases.stream()
+            .filter(tc -> tc.getJunitCode().contains(methodName))
+            .findFirst()
+            .orElse(null);
+
+          Long testId = matchedTestCase != null ? matchedTestCase.getId() : null;
+          String hint = "Indice : en cours de développement";
+
+          // --- LOGIQUE DE VISIBILITÉ ---
+          String codeToSend = null;
+          if (matchedTestCase != null && matchedTestCase.isVisible()) {
+            codeToSend = matchedTestCase.getJunitCode();
+          }
+          // -----------------------------
+
+          // 2. Analyse résultat
+          boolean passed = testExecutionResult.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
+          String message = null;
+
+          if (!passed) {
+            Throwable error = testExecutionResult.getThrowable().orElse(null);
+            message = error != null ? error.getMessage() : "Erreur inconnue";
+            if (message == null) message = error.getClass().getSimpleName();
+          } else {
+            message = "Test validé avec succès.";
+          }
+
+          // 3. Ajout au record (N'oublie pas d'ajouter codeToSend à la fin !)
+          detailedResults.add(new SubmissionResultDTO.TestResultDTO(
+            testId,
+            methodName,
+            passed,
+            message,
+            hint,
+            codeToSend
+          ));
+        }
+      }
+    };
 
     launcher.registerTestExecutionListeners(listener);
     launcher.execute(LauncherDiscoveryRequestBuilder.request()
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
 
-    var summary = listener.getSummary();
-    boolean success = summary.getTestsFailedCount() == 0 && summary.getTestsFoundCount() > 0;
+    // --- CORRECTION ICI POUR LES RECORDS (.passed() au lieu de .isPassed()) ---
+    boolean globalSuccess = !detailedResults.isEmpty() &&
+      detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
 
-    // Mapping simple : Si succès global, on met tout vert. Sinon rouge global.
-    // (Pour faire mieux, il faudrait parser les résultats un par un via un TestExecutionListener custom)
-    List<SubmissionResultDTO.TestResultDTO> detailedResults = new ArrayList<>();
-
-    if (success) {
-      // Tout est vert, on renvoie la liste des cas de tests validés
-      detailedResults = dbTestCases.stream()
-        .map(tc -> new SubmissionResultDTO.TestResultDTO(
-          tc.getId(), "Test", true, "Passed", null
-        ))
-        .collect(Collectors.toList());
-    } else {
-      // Échec global
-      detailedResults.add(new SubmissionResultDTO.TestResultDTO(
-        null, "Execution", false,
-        "Echecs: " + summary.getTestsFailedCount() + " sur " + summary.getTestsFoundCount(), null
-      ));
-    }
+    String feedback = globalSuccess
+      ? "Tous les tests sont validés. Bravo !"
+      : "Certains tests ont échoué (" + detailedResults.stream().filter(r -> !r.passed()).count() + "/" + detailedResults.size() + ")";
 
     return new SubmissionResultDTO(
-      success,
-      success ? "SUCCESS" : "FAILURE",
-      success ? "Compilation et tests réussis." : "Certains tests ont échoué.",
+      globalSuccess,
+      globalSuccess ? "SUCCESS" : "FAILED",
+      feedback,
       detailedResults
     );
   }
 
-  // --- CLASSES INTERNES POUR LA COMPILATION EN MEMOIRE ---
+  // --- CLASSES INTERNES ---
 
   static class CompilationException extends Exception {
     public CompilationException(String msg) { super(msg); }
@@ -215,11 +246,9 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   static class ByteArrayOutputStreamJavaFileObject extends SimpleJavaFileObject {
     private final ByteArrayOutputStream bos = new ByteArrayOutputStream();
-
     ByteArrayOutputStreamJavaFileObject(String name, Kind kind) {
       super(URI.create("string:///" + name.replace('.', '/') + kind.extension), kind);
     }
-
     @Override public OutputStream openOutputStream() { return bos; }
     public byte[] getBytes() { return bos.toByteArray(); }
   }

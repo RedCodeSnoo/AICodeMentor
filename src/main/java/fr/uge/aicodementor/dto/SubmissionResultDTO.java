@@ -17,6 +17,7 @@ public record SubmissionResultDTO(
     String testName,
     boolean passed,
     String message,
-    String hint
+    String hint,
+    String testCode
   ) {}
 }
