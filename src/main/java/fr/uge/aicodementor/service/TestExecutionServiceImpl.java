@@ -23,24 +23,64 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
+    return executeCode(studentCode, exercise.getTestCases());
+  }
+
+  @Override
+  public SubmissionResultDTO executeCode(String codeToRun, List<TestCase> tests) {
     String className = "Exercise_" + System.nanoTime();
 
     try {
-      List<TestCase> dbTestCases = exercise.getTestCases();
-      if (dbTestCases == null || dbTestCases.isEmpty()) {
+      // Vérification de base
+      if (tests == null || tests.isEmpty()) {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      String fullSource = assembleSource(className, studentCode, dbTestCases);
+      StringBuilder sb = new StringBuilder();
+      List<String> imports = new ArrayList<>();
+      StringBuilder studentBody = new StringBuilder();
+
+      // On sépare les imports du corps du code étudiant
+      extractImports(codeToRun, imports, studentBody);
+
+      // Partie A : Le Header (Package + Imports standards + Imports étudiant)
+      sb.append("package fr.uge.aicodementor.dynamic;\n\n");
+      sb.append("import java.util.*;\n");
+      sb.append("import java.util.stream.*;\n");
+      sb.append("import java.util.function.*;\n");
+      sb.append("import org.junit.jupiter.api.*;\n");
+      sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
+
+      // Ajout des imports spécifiques de l'étudiant/IA
+      imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
+
+      sb.append("\npublic class ").append(className).append(" {\n\n");
+      sb.append("// --- STUDENT CODE ---\n");
+
+      // === C'EST ICI QU'ON CALCULE LE NOMBRE DE LIGNES À SOUSTRAIRE ===
+      // On compte le nombre de sauts de ligne dans tout ce qu'on a généré avant le code étudiant
+      long lineOffset = sb.toString().lines().count();
+
+      // Partie B : Le code étudiant + Les tests
+      sb.append(studentBody).append("\n\n");
+      sb.append("// --- TESTS ---\n");
+      for (TestCase tc : tests) {
+        sb.append(tc.getJunitCode()).append("\n\n");
+      }
+      sb.append("}\n");
+
+      String fullSource = sb.toString();
+
+//      String fullSource = assembleSource(className, codeToRun, tests);
 
       // Debug
       System.out.println("================ CODE SOURCE ================");
       System.out.println(fullSource);
       System.out.println("=============================================");
 
-      Class<?> compiledClass = compileInMemory(className, fullSource);
+      Class<?> compiledClass = compileInMemory(className, fullSource, lineOffset);
 
-      return runJUnitTests(compiledClass, dbTestCases);
+      return runJUnitTests(compiledClass, tests);
 
     } catch (CompilationException e) {
       return new SubmissionResultDTO(false, "COMPILATION_ERROR", e.getMessage(), List.of());
@@ -80,6 +120,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   }
 
   private void extractImports(String code, List<String> imports, StringBuilder body) {
+    if (code == null) return;
     code.lines().forEach(line -> {
       String trimmed = line.trim();
       if (trimmed.startsWith("import ") && trimmed.endsWith(";")) {
@@ -90,7 +131,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     });
   }
 
-  private Class<?> compileInMemory(String className, String sourceCode) throws CompilationException {
+  private Class<?> compileInMemory(String className, String sourceCode, long lineOffset) throws CompilationException {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     List<String> options = new ArrayList<>();
@@ -107,8 +148,17 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     boolean success = task.call();
 
     if (!success) {
+      // ON CORRIGE LES NUMÉROS DE LIGNE ICI
       String errorMsg = diagnostics.getDiagnostics().stream()
-        .map(d -> "Line " + d.getLineNumber() + ": " + d.getMessage(Locale.ENGLISH))
+        .map(d -> {
+          // Calcul de la ligne visible pour l'étudiant
+          long realLine = d.getLineNumber() - lineOffset;
+
+          // Si l'erreur est dans le header (négatif), on l'affiche quand même pour info
+          String lineStr = (realLine > 0) ? String.valueOf(realLine) : "System";
+
+          return "Line " + lineStr + ": " + d.getMessage(Locale.ENGLISH);
+        })
         .collect(Collectors.joining("\n"));
       throw new CompilationException(errorMsg);
     }
