@@ -15,8 +15,10 @@ public class JavaDynamicCompiler {
 
   // Ajout du paramètre lineOffset pour corriger les erreurs de ligne
   public static Class<?> compile(String className, String sourceCode, long lineOffset) throws CompilationException {
+    Objects.requireNonNull(className);
+    Objects.requireNonNull(sourceCode);
     var compiler = ToolProvider.getSystemJavaCompiler();
-    var diagnostics = new DiagnosticCollector<>();
+    var diagnostics = new DiagnosticCollector<JavaFileObject>();
 
     // Options classpath
     var options = new ArrayList<String>();
@@ -26,9 +28,7 @@ public class JavaDynamicCompiler {
     var fileManager = new InMemoryFileManager(compiler.getStandardFileManager(null, null, null));
     var sourceFiles = Collections.singletonList(new InMemorySourceFile(className, sourceCode));
 
-    JavaCompiler.CompilationTask task = compiler.getTask(
-      null, fileManager, diagnostics, options, null, sourceFiles
-    );
+    var task = compiler.getTask(null, fileManager, diagnostics, options, null, sourceFiles);
 
     var success = task.call();
 
@@ -55,6 +55,7 @@ public class JavaDynamicCompiler {
 
   public static class CompilationException extends Exception {
     public CompilationException(String msg) {
+      Objects.requireNonNull(msg);
       super(msg);
     }
   }
@@ -156,7 +157,7 @@ public class JavaDynamicCompiler {
           var file = outputFiles.get(name);
           if (file != null) {
             // On récupère les octets et on définit la classe dynamiquement
-            byte[] bytes = file.getBytes();
+            var bytes = file.getBytes();
             return defineClass(name, bytes, 0, bytes.length);
           }
 

@@ -24,11 +24,13 @@ public final class Concept {
   public Concept() {
     this.id = null;
     this.name = null;
+    super();
   }
 
   public Concept(String name) {
     this.id = null;
     this.name = Objects.requireNonNull(name);
+    super();
   }
 
   public Long getId() {

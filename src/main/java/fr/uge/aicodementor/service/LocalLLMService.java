@@ -15,6 +15,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
@@ -41,7 +42,7 @@ public class LocalLLMService implements LLMService {
   @PostConstruct
   public void init() {
     LOGGER.info("🔥 [LLM] Initialisation du pool (" + POOL_SIZE + " instances)...");
-    ModelParameters gpuParams = new ModelParameters()
+    var gpuParams = new ModelParameters()
       .setModel(MODEL_PATH)
       .setGpuLayers(999);
     LlamaModel.setLogger(LogFormat.TEXT, (level, message) -> {
@@ -51,17 +52,17 @@ public class LocalLLMService implements LLMService {
     });
     for (int i = 0; i < POOL_SIZE; i++) {
       try {
-        LlamaModel model = new LlamaModel(gpuParams);
+        var model = new LlamaModel(gpuParams);
         modelPool.add(model);
         allModels.add(model);
         LOGGER.info("✅ Instance " + (i + 1) + " chargée sur le GPU.");
       } catch (Exception e) {
         LOGGER.warning("⚠️ Échec GPU pour instance " + (i + 1) + ". Repli CPU.");
         try {
-          ModelParameters cpuParams = new ModelParameters()
+          var cpuParams = new ModelParameters()
             .setModel(MODEL_PATH)
             .setGpuLayers(0);
-          LlamaModel cpuModel = new LlamaModel(cpuParams);
+          var cpuModel = new LlamaModel(cpuParams);
           modelPool.add(cpuModel);
           allModels.add(cpuModel);
         } catch (Exception ex) {
@@ -77,7 +78,7 @@ public class LocalLLMService implements LLMService {
     try {
       if (allModels.isEmpty()) return;
       LOGGER.info("🛑 Arrêt du service LLM...");
-      for (LlamaModel model : allModels) {
+      for (var model : allModels) {
         try {
           model.close();
         } catch (Exception e) {
@@ -93,18 +94,19 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public LLMGenerationResultDTO generateExercise(String userPrompt) {
+    Objects.requireNonNull(userPrompt);
     try {
-      int nbTests = extractDesiredTestCount(userPrompt);
+      var nbTests = extractDesiredTestCount(userPrompt);
       LOGGER.info("⚡ Étape 0 : Configuration (" + nbTests + " tests).");
       LOGGER.info("⚡ Étape 1 : Squelette...");
-      Skeleton skeleton = generateSkeleton(userPrompt);
+      var skeleton = generateSkeleton(userPrompt);
       LOGGER.info("   -> Titre : " + skeleton.title());
       try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
         LOGGER.info("⚡ Étape 2 : Solution & Tests (Parallèle)...");
         var futureSolution = executor.submit(() -> generateSolution(skeleton));
         var futureTests = executor.submit(() -> generateTests(skeleton, nbTests));
-        String solutionCode = futureSolution.get();
-        List<TestCaseDTO> testCases = futureTests.get();
+        var solutionCode = futureSolution.get();
+        var testCases = futureTests.get();
         LOGGER.info("🎉 Génération réussie !");
         return new LLMGenerationResultDTO(
           skeleton.title(), skeleton.description(), skeleton.difficulty(),
@@ -121,7 +123,12 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String generateHint(String description, String studentCode, String failingTest, String error) {
-    String systemPrompt = """
+    Objects.requireNonNull(description);
+    Objects.requireNonNull(studentCode);
+    Objects.requireNonNull(failingTest);
+    Objects.requireNonNull(error);
+
+    var systemPrompt = """
               Tu es un tuteur pédagogique expert en Java.
               Un étudiant a échoué à un test spécifique sur un exercice.
               
@@ -134,12 +141,12 @@ public class LocalLLMService implements LLMService {
               """;
 
     // On construit un prompt riche avec tout le contexte
-    String userPrompt = String.format(
+    var userPrompt = String.format(
       "CONSIGNE :\n%s\n\nCODE ÉTUDIANT :\n%s\n\nTEST QUI ÉCHOUE :\n%s\n\nMESSAGE D'ERREUR :\n%s",
       description, studentCode, failingTest, error
     );
 
-    String fullPrompt = String.format(
+    var fullPrompt = String.format(
       "<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n",
       systemPrompt, userPrompt
     );
@@ -154,6 +161,8 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String refineTitle(String current, String instruction) {
+    Objects.requireNonNull(current);
+    Objects.requireNonNull(instruction);
     return cleanConversationalFiller(queryRawText("""
       You are a Pedagogical Editor. Task: Rename the exercise.
       Format: Plain text (French). Max 10 words. Constraint: OUTPUT ONLY THE TITLE.
@@ -162,6 +171,8 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String refineDescription(String current, String instruction) {
+    Objects.requireNonNull(current);
+    Objects.requireNonNull(instruction);
     return cleanConversationalFiller(queryRawText("""
       You are a Text Editor. Task: Rewrite the text.
       Output: The new text ONLY. Constraint: NO conversational filler.
@@ -170,7 +181,9 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String refineSignature(String current, String instruction) {
-    String res = queryRawText("""
+    Objects.requireNonNull(current);
+    Objects.requireNonNull(instruction);
+    var res = queryRawText("""
       You are a Java Architect. Task: Modify the method signature.
       Constraint: Output ONLY the method signature (no class, no body).
       Constraint: Ensure the method is STATIC (e.g. public static int add(int a, int b)).
@@ -180,6 +193,9 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String refineSolution(String currentCode, String signature, String instruction) {
+    Objects.requireNonNull(currentCode);
+    Objects.requireNonNull(signature);
+    Objects.requireNonNull(instruction);
     return extractJavaCode(queryRawText("""
       You are a Senior Java Expert. Task: Modify code.
       Format: Markdown block (```java).
@@ -190,16 +206,21 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String refineTest(String currentTest, String context, String signature, String description, String instruction) {
-    String raw = queryRawText("""
+    Objects.requireNonNull(currentTest);
+    Objects.requireNonNull(context);
+    Objects.requireNonNull(signature);
+    Objects.requireNonNull(description);
+    Objects.requireNonNull(instruction);
+    var raw = queryRawText("""
       You are a JUnit 5 Expert. Task: Modify unit test.
       Format: Markdown block (```java). Constraint: @Test method only.
       """, "Context:\n" + description + "\nTest:\n" + currentTest + "\nInstruction:\n" + instruction, 2048, 0.4f);
-    String code = extractJavaCode(raw);
+    var code = extractJavaCode(raw);
     return code.contains("import") ? code : "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n" + code;
   }
 
   private Skeleton generateSkeleton(String prompt) {
-    String system = """
+    var system = """
       You are a Java Architect. Output valid JSON.
       Format: {"title":"...","description":"...","difficulty":"EASY","language":"JAVA","functionSignature":"...", "concepts": ["...", "..."]}
       Constraint: Title and Description in FRENCH. concepts is a list of strings.
@@ -214,17 +235,17 @@ public class LocalLLMService implements LLMService {
       2. ESCAPE all double quotes inside code strings (e.g. "msg" -> \\"msg\\").
       3. Output MUST be a single valid JSON object.
       """;
-    String raw = queryRawText(system, "Subject: " + prompt, 1500, 0.1f);
-    JsonNode json = parseJsonSafe(raw);
-    String signature = "public static void todo()";
+    var raw = queryRawText(system, "Subject: " + prompt, 1500, 0.1f);
+    var json = parseJsonSafe(raw);
+    var signature = "public static void todo()";
     if (json.has("functionSignature")) {
-      JsonNode node = json.get("functionSignature");
-      String rawSig = (node.isArray() && !node.isEmpty()) ? node.get(0).asText() : node.asText();
+      var node = json.get("functionSignature");
+      var rawSig = (node.isArray() && !node.isEmpty()) ? node.get(0).asText() : node.asText();
       if (!rawSig.contains("class")) {
         signature = rawSig.replace(";", "").trim();
       }
     }
-    List<String> concepts = new ArrayList<>();
+    var concepts = new ArrayList<String>();
     if (json.has("concepts") && json.get("concepts").isArray()) {
       json.get("concepts").forEach(n -> concepts.add(n.asText()));
     }
@@ -247,22 +268,22 @@ public class LocalLLMService implements LLMService {
 
   private List<TestCaseDTO> generateTests(Skeleton skel, int nbTests) {
     LOGGER.info("   -> Thread Tests (" + nbTests + ")");
-    String raw = queryRawText(String.format(
+    var raw = queryRawText(String.format(
         "QA Expert. Write %d JUnit 5 tests. Markdown java. " +
           "Constraint: The method to test is STATIC and located in a class named 'Solution'. Call it like 'Solution.myMethod()'. " +
           "Constraint: NO CLASS WRAPPER around your tests. Just the @Test methods.", nbTests),
       "Signature:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), nbTests > 2 ? 4096 : 2048, 0.5f);
-    String fullCode = extractJavaCode(raw);
-    List<TestCaseDTO> tests = new ArrayList<>();
-    String[] parts = fullCode.split("@Test");
-    for (int i = 1; i < parts.length; i++) {
-      String part = parts[i].trim();
-      int openIndex = part.indexOf('{');
+    var fullCode = extractJavaCode(raw);
+    var tests = new ArrayList<TestCaseDTO>();
+    var parts = fullCode.split("@Test");
+    for (var i = 1; i < parts.length; i++) {
+      var part = parts[i].trim();
+      var openIndex = part.indexOf('{');
       if (openIndex != -1) {
-        int closeIndex = findMatchingCloseBrace(part, openIndex);
+        var closeIndex = findMatchingCloseBrace(part, openIndex);
         if (closeIndex != -1) {
-          String methodBody = part.substring(0, closeIndex + 1);
-          String finalCode = "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n@Test\n" + methodBody;
+          var methodBody = part.substring(0, closeIndex + 1);
+          var finalCode = "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n@Test\n" + methodBody;
           tests.add(new TestCaseDTO(finalCode, true));
         }
       }
@@ -279,7 +300,7 @@ public class LocalLLMService implements LLMService {
   }
 
   private int extractDesiredTestCount(String prompt) {
-    Matcher m = Pattern.compile("(\\d+)\\s*tests?", Pattern.CASE_INSENSITIVE).matcher(prompt);
+    var m = Pattern.compile("(\\d+)\\s*tests?", Pattern.CASE_INSENSITIVE).matcher(prompt);
     return m.find() ? Math.max(1, Math.min(Integer.parseInt(m.group(1)), 5)) : 3;
   }
 
@@ -300,16 +321,16 @@ public class LocalLLMService implements LLMService {
         .setNPredict(maxTokens)
         .setRepeatPenalty(1.1f)
         .setStopStrings("<|im_end|>");
-      for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        StringBuilder sb = new StringBuilder();
-        for (LlamaOutput output : model.generate(params)) {
+      for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        var sb = new StringBuilder();
+        for (var output : model.generate(params)) {
           if (Thread.currentThread().isInterrupted()) {
             LOGGER.warning("🚫 Génération interrompue par le client.");
             throw new InterruptedException("Génération annulée");
           }
           sb.append(output.toString());
         }
-        String res = sb.toString().trim();
+        var res = sb.toString().trim();
         if (!res.isBlank()) return res;
         LOGGER.warning("⚠️ Réponse vide du LLM (Tentative " + attempt + "/" + MAX_RETRIES + ")");
       }
@@ -326,24 +347,24 @@ public class LocalLLMService implements LLMService {
   }
 
   private String extractJavaCode(String text) {
-    Matcher m = Pattern.compile("```java(.*?)```", Pattern.DOTALL).matcher(text);
+    var m = Pattern.compile("```java(.*?)```", Pattern.DOTALL).matcher(text);
     return m.find() ? m.group(1).trim() : text.replace("```", "").trim();
   }
 
   private JsonNode parseJsonSafe(String text) {
-    int start = text.indexOf('{');
-    int end = text.lastIndexOf('}');
+    var start = text.indexOf('{');
+    var end = text.lastIndexOf('}');
     if (start == -1 || end == -1) {
       LOGGER.severe("❌ JSON introuvable :\n" + text);
       throw new RuntimeException("Pas de JSON trouvé");
     }
-    String jsonString = text.substring(start, end + 1);
+    var jsonString = text.substring(start, end + 1);
     jsonString = jsonString.replaceAll("\"\\s*\\+\\s*\"", "");
     try {
       return objectMapper.readTree(jsonString);
     } catch (Exception e) {
       LOGGER.warning("⚠️ JSON malformé. Tentative de réparation...");
-      String temp = jsonString.replace("\n", "\\n").replace("\r", "");
+      var temp = jsonString.replace("\n", "\\n").replace("\r", "");
       try {
         return objectMapper.readTree(temp);
       } catch (Exception ex2) {
@@ -354,8 +375,8 @@ public class LocalLLMService implements LLMService {
   }
 
   private int findMatchingCloseBrace(String text, int start) {
-    int depth = 0;
-    for (int i = start; i < text.length(); i++) {
+    var depth = 0;
+    for (var i = start; i < text.length(); i++) {
       if (text.charAt(i) == '{') depth++;
       else if (text.charAt(i) == '}') { depth--; if (depth == 0) return i; }
     }

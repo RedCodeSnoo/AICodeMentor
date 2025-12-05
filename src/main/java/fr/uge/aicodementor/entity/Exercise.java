@@ -70,6 +70,7 @@ public final class Exercise {
     this.createdAt = LocalDateTime.now();
     this.createdBy = null;
     this.language = null;
+    super();
   }
 
   @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
@@ -85,6 +86,7 @@ public final class Exercise {
     this.createdBy = Objects.requireNonNull(createdBy);
     this.createdAt = LocalDateTime.now();
     this.published = false;
+    super();
   }
 
   public void updateContent(String title, String description, Difficulty difficulty,

@@ -11,20 +11,26 @@ import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
 
 @ApplicationScoped
 public class TestExecutionServiceImpl implements TestExecutionService {
 
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
+    Objects.requireNonNull(studentCode);
+    Objects.requireNonNull(exercise);
     return executeCode(studentCode, exercise.getTestCases());
   }
 
   @Override
   public SubmissionResultDTO executeCode(String codeToRun, List<TestCase> tests) {
-    String className = "Exercise_" + System.nanoTime();
+    Objects.requireNonNull(codeToRun);
+    Objects.requireNonNull(tests);
+    var className = "Exercise_" + System.nanoTime();
 
     try {
       if (tests == null || tests.isEmpty()) {
@@ -32,9 +38,9 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       }
 
       // 1. Assemblage
-      StringBuilder sb = new StringBuilder();
-      List<String> imports = new ArrayList<>();
-      StringBuilder studentBody = new StringBuilder();
+      var sb = new StringBuilder();
+      var imports = new ArrayList<String>();
+      var studentBody = new StringBuilder();
 
       extractImports(codeToRun, imports, studentBody);
 
@@ -50,19 +56,19 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       sb.append("\npublic class ").append(className).append(" {\n\n");
       sb.append("// --- STUDENT CODE ---\n");
 
-      long lineOffset = sb.toString().lines().count();
+      var lineOffset = sb.toString().lines().count();
 
       sb.append(studentBody).append("\n\n");
       sb.append("// --- TESTS ---\n");
-      for (TestCase tc : tests) {
+      for (var tc : tests) {
         sb.append(tc.getJunitCode()).append("\n\n");
       }
       sb.append("}\n");
 
-      String fullSource = sb.toString();
+      var fullSource = sb.toString();
 
       // 2. Compilation
-      Class<?> compiledClass = JavaDynamicCompiler.compile(className, fullSource, lineOffset);
+      var compiledClass = JavaDynamicCompiler.compile(className, fullSource, lineOffset);
 
       // 3. Exécution
       return runJUnitTests(compiledClass, tests);
@@ -77,7 +83,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   private void extractImports(String code, List<String> imports, StringBuilder body) {
     if (code == null) return;
     code.lines().forEach(line -> {
-      String trimmed = line.trim();
+      var trimmed = line.trim();
       if (trimmed.startsWith("import ") && trimmed.endsWith(";")) {
         imports.add(line);
       } else if (!trimmed.startsWith("package ")) {
@@ -88,36 +94,33 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   private SubmissionResultDTO runJUnitTests(Class<?> testClass, List<TestCase> dbTestCases) {
     var launcher = LauncherFactory.create();
-    List<SubmissionResultDTO.TestResultDTO> detailedResults = new ArrayList<>();
+    var detailedResults = new ArrayList<SubmissionResultDTO.TestResultDTO>();
 
-    TestExecutionListener listener = new TestExecutionListener() {
+    var listener = new TestExecutionListener() {
       @Override
       public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
+        Objects.requireNonNull(testIdentifier);
+        Objects.requireNonNull(testExecutionResult);
         if (testIdentifier.isTest()) {
-          String methodName = testIdentifier.getDisplayName().replace("()", "");
+          var methodName = testIdentifier.getDisplayName().replace("()", "");
 
-          TestCase matchedTestCase = dbTestCases.stream()
+          var matchedTestCase = dbTestCases.stream()
             .filter(tc -> tc.getJunitCode().contains(methodName))
             .findFirst()
             .orElse(null);
 
-          Long testId = matchedTestCase != null ? matchedTestCase.getId() : null;
-
-          // --- MODIFICATION ICI : Pas d'indice statique ---
-          String hint = null;
-          // On n'appelle plus getHint() puisqu'il n'existe pas dans ton entité.
-          // ------------------------------------------------
+          var testId = matchedTestCase != null ? matchedTestCase.getId() : null;
 
           String codeToSend = null;
           if (matchedTestCase != null && matchedTestCase.isVisible()) {
             codeToSend = matchedTestCase.getJunitCode();
           }
 
-          boolean passed = testExecutionResult.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
+          var passed = testExecutionResult.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
           String message = null;
 
           if (!passed) {
-            Throwable error = testExecutionResult.getThrowable().orElse(null);
+            var error = testExecutionResult.getThrowable().orElse(null);
             message = error != null ? error.getMessage() : "Erreur inconnue";
             if (message == null) message = error.getClass().getSimpleName();
           } else {
@@ -129,7 +132,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
             methodName,
             passed,
             message,
-            hint, // Sera null
+            null,
             codeToSend
           ));
         }
@@ -141,10 +144,10 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
 
-    boolean globalSuccess = !detailedResults.isEmpty() &&
+    var globalSuccess = !detailedResults.isEmpty() &&
       detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
 
-    String feedback = globalSuccess
+    var feedback = globalSuccess
       ? "Tous les tests sont validés. Bravo !"
       : "Certains tests ont échoué (" + detailedResults.stream().filter(r -> !r.passed()).count() + "/" + detailedResults.size() + ")";
 

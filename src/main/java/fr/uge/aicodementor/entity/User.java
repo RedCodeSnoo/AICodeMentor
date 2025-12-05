@@ -42,6 +42,7 @@ public final class User {
   public User() {
     this.id = null;
     this.createdAt = LocalDateTime.now();
+    super();
   }
 
   public User(String email, String firstName, String lastName, Role role) {
@@ -51,6 +52,7 @@ public final class User {
     this.lastName = Objects.requireNonNull(lastName);
     this.role = Objects.requireNonNull(role);
     this.createdAt = LocalDateTime.now();
+    super();
   }
 
   public Long getId() {

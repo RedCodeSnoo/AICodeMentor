@@ -42,6 +42,7 @@ public final class AnswerResult {
     this.executionTimeMs = 0;
     this.testCase = null;
     this.answer = null;
+    super();
   }
 
   @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA : identité de l'objet requise")
@@ -54,6 +55,7 @@ public final class AnswerResult {
     this.executionTimeMs = executionTimeMs;
     this.testCase = Objects.requireNonNull(testCase);
     this.answer = Objects.requireNonNull(answer);
+    super();
     this.answer.internalAddResult(this);
   }
 

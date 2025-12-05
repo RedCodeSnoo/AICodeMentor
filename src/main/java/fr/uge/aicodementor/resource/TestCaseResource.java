@@ -13,6 +13,8 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
+import java.util.Objects;
+
 @Path("/api/testcases")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
@@ -32,21 +34,21 @@ public class TestCaseResource {
     @RequestBody(description = "Données du nouveau test case", required = true)
     CreateTestCaseDTO dto
   ) {
+    Objects.requireNonNull(dto);
     try {
       var exercise = exerciseRepository.findById(dto.exerciseId())
         .orElseThrow(() -> new NotFoundException("Exercice lié introuvable"));
 
-      TestCase newTestCase = new TestCase(
+      var newTestCase = new TestCase(
         dto.junitCode(),
         dto.orderIndex(),
         dto.visible(),
         exercise
       );
 
-      TestCase saved = testCaseRepository.save(newTestCase);
+      var saved = testCaseRepository.save(newTestCase);
       return Response.status(Response.Status.CREATED).entity(saved).build();
     } catch (Exception e) {
-      System.err.println("Erreur lors de la création : " + e.getMessage());
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
         .entity("{\"message\":\"Erreur interne lors de la création du test case.\"}")
         .build();
@@ -57,6 +59,7 @@ public class TestCaseResource {
   @Path("/{id}")
   @Transactional
   public Response delete(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     testCaseRepository.delete(id);
     return Response.noContent().build();
   }
@@ -71,6 +74,7 @@ public class TestCaseResource {
   @Path("/exercise/{id}")
   @Operation(summary = "Trouver les test cases d'un exercice", description = "Récupère tous les tests d'un exercice.")
   public Response getByExercise(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercice non trouvé avec l'ID: " + id));
     return Response.ok(testCaseRepository.findByExercise(exercise)).build();

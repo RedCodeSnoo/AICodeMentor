@@ -28,6 +28,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Path("/api/exercises")
@@ -47,6 +48,7 @@ public class ExerciseResource {
   @POST
   @Operation(summary = "Génère un exercice via LLM")
   public Response createExercise(@RequestBody CreateExercisePromptDTO dto) {
+    Objects.requireNonNull(dto);
     try {
       var result = llmService.generateExercise(dto.prompt());
       return saveExerciseWithTransaction(dto.teacherId(), result);
@@ -58,7 +60,9 @@ public class ExerciseResource {
   @POST
   @Path("/{id}/hint")
   public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
-    Exercise exercise = exerciseRepository.findById(id)
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(request);
+    var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercise not found"));
 
     return llmService.generateHint(
@@ -71,22 +75,24 @@ public class ExerciseResource {
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
   public Response saveExerciseWithTransaction(Long teacherId, LLMGenerationResultDTO result) {
+    Objects.requireNonNull(teacherId);
+    Objects.requireNonNull(result);
     var creator = userRepository.findById(teacherId).orElseThrow();
     var newExercise = new Exercise(
       result.title(), result.description(), Difficulty.valueOf(result.difficulty()),
       Language.valueOf(result.language()), result.functionSignature(), result.solutionCode(), creator
     );
 
-    for (String cName : result.concepts()) {
-      String safeName = cName.trim();
-      if(safeName.isBlank()) continue;
-      Concept c = conceptRepository.findByName(safeName)
+    for (var cName : result.concepts()) {
+      var safeName = cName.trim();
+      if (safeName.isBlank()) continue;
+      var c = conceptRepository.findByName(safeName)
         .orElseGet(() -> conceptRepository.save(new Concept(safeName)));
       newExercise.addConcept(c);
     }
 
     var saved = exerciseRepository.save(newExercise);
-    int order = 1;
+    var order = 1;
     for (var tc : result.testCases()) {
       testCaseRepository.save(new TestCase(tc.junitCode(), order++, tc.visible(), saved));
     }
@@ -98,9 +104,10 @@ public class ExerciseResource {
   @Transactional
   @Operation(summary = "Raffiner une partie de l'exercice")
   public Response refineExercise(@PathParam("id") Long id, @RequestBody RefineRequestDTO dto) {
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(dto);
     try {
-      // 1. On récupère d'abord l'exercice pour le contexte (Signature, Description...)
-      Exercise ex = exerciseRepository.findById(id)
+      var ex = exerciseRepository.findById(id)
         .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
       String result = null;
@@ -124,7 +131,7 @@ public class ExerciseResource {
         }
         case "SOLUTION" -> {
           // Ici aussi, on peut utiliser currentContent si on veut supporter l'édition sans sauvegarde préalable
-          String currentCode = (dto.currentContent() != null && !dto.currentContent().isBlank())
+          var currentCode = (dto.currentContent() != null && !dto.currentContent().isBlank())
             ? dto.currentContent()
             : ex.getSolutionCode();
 
@@ -134,7 +141,7 @@ public class ExerciseResource {
         }
         case "TEST" -> {
           String codeToRefine;
-          boolean isNewTest = false;
+          var isNewTest = false;
 
           // --- LOGIQUE HYBRIDE ---
           // 1. Priorité au contenu envoyé par le front (pour les nouveaux tests non sauvegardés)
@@ -154,7 +161,7 @@ public class ExerciseResource {
           }
 
           // Contexte pour l'IA (On prend les autres tests pour l'exemple, facultatif mais aide la cohérence)
-          String context = ex.getDescription();
+          var context = ex.getDescription();
 
           // Appel LLM
           result = llmService.refineTest(
@@ -173,12 +180,11 @@ public class ExerciseResource {
         }
       }
 
-      ObjectNode jsonRes = mapper.createObjectNode();
+      var jsonRes = mapper.createObjectNode();
       jsonRes.put("result", result);
       return Response.ok(jsonRes).build();
 
     } catch (Exception e) {
-      e.printStackTrace(); // Utile pour voir l'erreur dans les logs quarkus
       return Response.status(500).entity("{\"message\":\"" + e.getMessage() + "\"}").build();
     }
   }
@@ -187,15 +193,18 @@ public class ExerciseResource {
   public Response getAllExercises() {
     return Response.ok(exerciseRepository.findAll()).build();
   }
+
   @GET
   @Path("/{id}")
   public Response getById(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     return exerciseRepository.findById(id).map(e -> Response.ok(e).build()).orElse(Response.status(404).build());
   }
 
   @GET @Path("/teacher/{teacherId}")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
-    List<Exercise> exercises = exerciseRepository.findAll().stream()
+    Objects.requireNonNull(teacherId);
+    var exercises = exerciseRepository.findAll().stream()
       .filter(ex -> ex.getCreatedBy() != null && java.util.Objects.equals(ex.getCreatedBy().getId(), teacherId))
       .collect(Collectors.toList());
     return Response.ok(exercises).build();
@@ -203,17 +212,19 @@ public class ExerciseResource {
 
   @PUT @Path("/{id}") @Transactional
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
-    Exercise exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice non trouvé"));
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(dto);
+    var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice non trouvé"));
     exercise.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
     exercise.setPublished(dto.published());
     exercise.clearConcepts();
-    for (String cName : dto.concepts()) {
+    for (var cName : dto.concepts()) {
       if (cName.isBlank()) continue;
-      Concept c = conceptRepository.findByName(cName).orElseGet(() -> conceptRepository.save(new Concept(cName)));
+      var c = conceptRepository.findByName(cName).orElseGet(() -> conceptRepository.save(new Concept(cName)));
       exercise.addConcept(c);
     }
     exercise.clearTestCases();
-    int order = 1;
+    var order = 1;
     for (var tcDto : dto.testCases()) {
       testCaseRepository.save(new TestCase(tcDto.junitCode(), order++, tcDto.visible(), exercise));
     }
@@ -222,6 +233,7 @@ public class ExerciseResource {
 
   @DELETE @Path("/{id}") @Transactional
   public Response deleteExercise(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     exerciseRepository.delete(id);
     return Response.noContent().build();
   }

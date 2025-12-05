@@ -7,6 +7,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import java.io.InputStream;
+import java.util.Objects;
 
 @Path("/")
 @ApplicationScoped
@@ -36,6 +37,7 @@ public class FrontendResource {
   @Path("exercise/{id}")
   @Produces(MediaType.TEXT_HTML)
   public InputStream exercise(@PathParam("id") String id) {
+    Objects.requireNonNull(id);
     return getIndex();
   }
 
@@ -44,6 +46,7 @@ public class FrontendResource {
   @Path("exercise/{id}/edit")
   @Produces(MediaType.TEXT_HTML)
   public InputStream exerciseEdit(@PathParam("id") String id) {
+    Objects.requireNonNull(id);
     return getIndex();
   }
 }

@@ -30,10 +30,12 @@ public class AnswerRepository {
 
   @Transactional
   public void delete(Long id) {
+    Objects.requireNonNull(id);
     findById(id).ifPresent(em::remove);
   }
 
   public Optional<Answer> findById(Long id) {
+    Objects.requireNonNull(id);
     var answer = em.find(Answer.class, id);
     return Optional.ofNullable(answer);
   }
@@ -51,6 +53,8 @@ public class AnswerRepository {
   }
 
   public Optional<Answer> findLatestByExerciseAndUser(Long exerciseId, Long userId) {
+    Objects.requireNonNull(exerciseId);
+    Objects.requireNonNull(userId);
     try {
       return Optional.of(em.createQuery(
           "SELECT a FROM Answer a WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId ORDER BY a.answeredAt DESC", Answer.class)

@@ -6,6 +6,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
+
+import java.util.Objects;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -14,6 +16,7 @@ public class ConceptRepository {
   private EntityManager em;
 
   public Optional<Concept> findByName(String name) {
+    Objects.requireNonNull(name);
     try {
       return Optional.of(em.createQuery("SELECT c FROM Concept c WHERE c.name = :name", Concept.class)
         .setParameter("name", name)
@@ -25,6 +28,7 @@ public class ConceptRepository {
 
   @Transactional
   public Concept save(Concept concept) {
+    Objects.requireNonNull(concept);
     if (concept.getId() == null) {
       em.persist(concept);
       return concept;

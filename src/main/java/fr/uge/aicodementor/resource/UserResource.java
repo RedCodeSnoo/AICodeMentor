@@ -15,6 +15,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
 import java.util.List;
+import java.util.Objects;
 
 @Path("/api/users")
 @ApplicationScoped
@@ -31,6 +32,7 @@ public class UserResource {
     @RequestBody(description = "Données du nouvel utilisateur", required = true)
     CreateUserDTO dto
   ) {
+    Objects.requireNonNull(dto);
     try {
       var newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
       var savedUser = userRepository.save(newUser);
@@ -51,6 +53,7 @@ public class UserResource {
     @Parameter(description = "ID de l'utilisateur à rechercher", required = true)
     @PathParam("id") Long id
   ) {
+    Objects.requireNonNull(id);
     var user = userRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Utilisateur non trouvé avec l'ID: " + id));
     return Response.ok(user).build();
@@ -59,7 +62,7 @@ public class UserResource {
   @GET
   @Operation(summary = "Lister tous les utilisateurs", description = "Retourne la liste de tous les utilisateurs (étudiants et enseignants).")
   public Response getAllUsers() {
-    List<User> users = userRepository.findAll();
+    var users = userRepository.findAll();
     return Response.ok(users).build();
   }
 

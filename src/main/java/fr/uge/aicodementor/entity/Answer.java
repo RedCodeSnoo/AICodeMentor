@@ -48,6 +48,7 @@ public final class Answer {
     this.code = null;
     this.answeredBy = null;
     this.exercise = null;
+    super();
   }
 
   @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA : identité de l'objet requise")
@@ -60,6 +61,7 @@ public final class Answer {
     this.answeredBy = Objects.requireNonNull(answeredBy);
     this.exercise = Objects.requireNonNull(exercise);
     this.answeredAt = LocalDateTime.now();
+    super();
   }
 
   public Long getId() { return id; }

@@ -28,10 +28,12 @@ public class ExerciseRepository {
 
   @Transactional
   public void delete(Long id) {
+    Objects.requireNonNull(id);
     findById(id).ifPresent(em::remove);
   }
 
   public Optional<Exercise> findById(Long id) {
+    Objects.requireNonNull(id);
     var ex = em.find(Exercise.class, id);
     return Optional.ofNullable(ex);
   }

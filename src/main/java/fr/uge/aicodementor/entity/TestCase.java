@@ -38,6 +38,7 @@ public final class TestCase {
     this.orderIndex = 0;
     this.visible = false;
     this.exercise = null;
+    super();
   }
 
   @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
@@ -47,9 +48,11 @@ public final class TestCase {
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
+    super();
   }
 
   public void setJunitCode(String junitCode) {
+    Objects.requireNonNull(junitCode);
     this.junitCode = junitCode;
   }
   public void setVisible(boolean visible) {

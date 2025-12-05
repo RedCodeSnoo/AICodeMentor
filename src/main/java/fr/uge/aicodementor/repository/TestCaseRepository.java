@@ -29,10 +29,12 @@ public class TestCaseRepository {
 
   @Transactional
   public void delete(Long id) {
+    Objects.requireNonNull(id);
     findById(id).ifPresent(em::remove);
   }
 
   public Optional<TestCase> findById(Long id) {
+    Objects.requireNonNull(id);
     var tc = em.find(TestCase.class, id);
     return Optional.ofNullable(tc);
   }
@@ -51,6 +53,8 @@ public class TestCaseRepository {
 
   @Transactional
   public void updateJunitCode(Long id, String newCode) {
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(newCode);
     em.createQuery("UPDATE TestCase t SET t.junitCode = :code WHERE t.id = :id")
       .setParameter("code", newCode)
       .setParameter("id", id)

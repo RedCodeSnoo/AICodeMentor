@@ -17,6 +17,7 @@ public class UserRepository {
   private EntityManager entityManager;
 
   public Optional<User> findById(Long id) {
+    Objects.requireNonNull(id);
     var user = entityManager.find(User.class, id);
     return Optional.ofNullable(user);
   }
