@@ -14,10 +14,12 @@ public record UpdateExerciseDTO(
   String functionSignature,
   String solutionCode,
   boolean published,
+  List<String> concepts,
   List<TestCaseDTO> testCases
 ) {
   public UpdateExerciseDTO {
     testCases = testCases == null ? List.of() : List.copyOf(testCases);
+    concepts = concepts == null ? List.of() : List.copyOf(concepts);
   }
 
   public record TestCaseDTO(

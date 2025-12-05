@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.util.Objects;
 
@@ -24,12 +24,12 @@ public final class AnswerResult {
   @Column(name = "execution_time_ms")
   private final int executionTimeMs;
 
-  @JsonbTransient
+  @JsonIgnore
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "test_case_id", nullable = false)
   private final TestCase testCase;
 
-  @JsonbTransient
+  @JsonIgnore
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "answer_id", nullable = false)
   private final Answer answer;

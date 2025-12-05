@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.entity;
 
-import jakarta.json.bind.annotation.JsonbTransient;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +17,7 @@ public final class Concept {
   @Column(nullable = false, length = 100)
   private final String name;
 
-  @JsonbTransient
+  @JsonIgnore
   @ManyToMany(mappedBy = "concepts")
   private final List<Exercise> exercises = new ArrayList<>();
 

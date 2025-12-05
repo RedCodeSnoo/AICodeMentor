@@ -1,10 +1,10 @@
 package fr.uge.aicodementor.repository;
 
 import fr.uge.aicodementor.entity.Answer;
-import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.User;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 
@@ -50,4 +50,16 @@ public class AnswerRepository {
       .getResultList();
   }
 
+  public Optional<Answer> findLatestByExerciseAndUser(Long exerciseId, Long userId) {
+    try {
+      return Optional.of(em.createQuery(
+          "SELECT a FROM Answer a WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId ORDER BY a.answeredAt DESC", Answer.class)
+        .setParameter("exId", exerciseId)
+        .setParameter("userId", userId)
+        .setMaxResults(1)
+        .getSingleResult());
+    } catch (NoResultException e) {
+      return Optional.empty();
+    }
+  }
 }

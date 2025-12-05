@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,12 +23,12 @@ public final class TestCase {
 
   private final boolean visible;
 
-  @JsonbTransient
+  @JsonIgnore
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
   private Exercise exercise;
 
-  @JsonbTransient
+  @JsonIgnore
   @OneToMany(mappedBy = "testCase", cascade = CascadeType.REMOVE, orphanRemoval = true)
   private final List<AnswerResult> answerResults = new ArrayList<>();
 

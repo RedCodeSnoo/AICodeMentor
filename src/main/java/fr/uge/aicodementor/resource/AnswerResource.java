@@ -39,7 +39,6 @@ public class AnswerResource {
   @Inject
   private TestExecutionService testService;
 
-
   @POST
   @Transactional
   @Operation(summary = "Soumet une réponse pour exécution", description = "Exécute le code, sauvegarde la réponse et les résultats des tests.")
@@ -105,5 +104,14 @@ public class AnswerResource {
     var user = userRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("User non trouvé avec l'ID: " + id));
     return Response.ok(answerRepository.findByUser(user)).build();
+  }
+
+  @GET
+  @Path("/last/user/{userId}/exercise/{exerciseId}")
+  @Operation(summary = "Dernière réponse", description = "Récupère la dernière tentative d'un utilisateur pour un exercice donné.")
+  public Response getLastAnswer(@PathParam("userId") Long userId, @PathParam("exerciseId") Long exerciseId) {
+    return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
+      .map(a -> Response.ok(a).build())
+      .orElse(Response.status(Response.Status.NOT_FOUND).build());
   }
 }

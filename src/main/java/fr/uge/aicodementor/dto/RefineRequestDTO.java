@@ -1,4 +1,7 @@
 package fr.uge.aicodementor.dto;
 
-public class RefineRequestDTO {
-}
+public record RefineRequestDTO(
+  String targetType,
+  Long targetId,
+  String instruction
+) {}

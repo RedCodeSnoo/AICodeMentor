@@ -27,16 +27,39 @@
         <hsqldb.version>2.7.4</hsqldb.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
 
-        <!-- === Helidon MicroProfile Core === -->
         <dependency>
             <groupId>io.helidon.microprofile.bundles</groupId>
             <artifactId>helidon-microprofile</artifactId>
             <version>${helidon.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.helidon.microprofile.media</groupId>
+                    <artifactId>helidon-microprofile-media-jsonb</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.glassfish.jersey.media</groupId>
+                    <artifactId>jersey-media-json-binding</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse</groupId>
+                    <artifactId>yasson</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
-        <!-- === JSON Jackson === -->
         <dependency>
             <groupId>com.fasterxml.jackson.jakarta.rs</groupId>
             <artifactId>jackson-jakarta-rs-json-provider</artifactId>
@@ -49,10 +72,23 @@
         </dependency>
 
 
-        <!-- === OpenAPI / Swagger === -->
         <dependency>
             <groupId>io.helidon.microprofile.openapi</groupId>
             <artifactId>helidon-microprofile-openapi</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.helidon.microprofile.media</groupId>
+                    <artifactId>helidon-microprofile-media-jsonb</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.glassfish.jersey.media</groupId>
+                    <artifactId>jersey-media-json-binding</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse</groupId>
+                    <artifactId>yasson</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -68,8 +104,6 @@
         </dependency>
 
 
-
-        <!-- === Intégration JPA / Hibernate === -->
         <dependency>
             <groupId>io.helidon.integrations.cdi</groupId>
             <artifactId>helidon-integrations-cdi-hibernate</artifactId>
@@ -96,28 +130,24 @@
             <version>${helidon.version}</version>
         </dependency>
 
-        <!-- === Hibernate ORM Core === -->
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
             <version>${hibernate.version}</version>
         </dependency>
 
-        <!-- === Base de données embarquée HSQLDB === -->
         <dependency>
             <groupId>org.hsqldb</groupId>
             <artifactId>hsqldb</artifactId>
             <version>${hsqldb.version}</version>
         </dependency>
 
-        <!-- === Logging Helidon (basé sur java.util.logging) === -->
         <dependency>
             <groupId>io.helidon.logging</groupId>
             <artifactId>helidon-logging-jul</artifactId>
             <version>${helidon.version}</version>
         </dependency>
 
-        <!-- === Tests unitaires avec JUnit 5 et Helidon Test === -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -131,16 +161,17 @@
             <scope>test</scope>
         </dependency>
 
-        <dependency>
-            <groupId>org.json</groupId>
-            <artifactId>json</artifactId>
-            <version>20240303</version>
-        </dependency>
 
         <dependency>
             <groupId>de.kherud</groupId>
             <artifactId>llama</artifactId>
             <version>4.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>de.kherud</groupId>
+            <artifactId>llama</artifactId>
+            <version>4.1.0</version>
+            <classifier>cuda12-linux-x86-64</classifier>
         </dependency>
 
         <dependency>
@@ -149,7 +180,6 @@
             <version>4.9.8</version>
             <scope>provided</scope>
         </dependency>
-
 
     </dependencies>
 
@@ -254,7 +284,7 @@
                             <mkdir dir="${project.basedir}/models"/>
 
                             <get
-                                    src="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+                                    src="https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
                                     dest="${project.basedir}/models/qwen.gguf"
                                     skipexisting="true"
                                     verbose="true" />
