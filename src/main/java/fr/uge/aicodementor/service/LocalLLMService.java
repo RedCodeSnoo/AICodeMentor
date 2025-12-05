@@ -24,8 +24,6 @@ public class LocalLLMService implements LLMService {
   private static final int MAX_RETRIES = 3;
   private LlamaModel model;
 
-  @Inject
-  TestExecutionService testExecutionService;
 
   @PostConstruct
   public void init() {
@@ -54,43 +52,18 @@ public class LocalLLMService implements LLMService {
         System.out.println("[LLM] Tentative " + attempt + "/" + MAX_RETRIES);
         lastResponse = callModel(currentPrompt);
 
-        LLMGenerationResultDTO dto = parseJSON(lastResponse);
+        System.out.println("==================== TENTATIVE LLM ====================");
+        System.out.println(lastResponse);
+        System.out.println("=======================================================");
 
-        validateGeneratedCode(dto);
-
-        System.out.println("[LLM] Succès : Exercice généré et validé !");
         return parseJSON(lastResponse);
       } catch (Exception e) {
         System.err.println("[LLM] Erreur tentative " + attempt + ": " + e.getMessage());
         currentPrompt = buildRetryPrompt(lastResponse, e.getMessage());
       }
     }
-    return parseJSON(lastResponse);
-//    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
-  }
-
-  private void validateGeneratedCode(LLMGenerationResultDTO dto) {
-    // Conversion DTO -> Entity (temporaire, sans ID) pour le service d'exécution
-    List<TestCase> tempTestCases = dto.testCases().stream()
-      .map(t -> {
-        TestCase tc = new TestCase();
-        tc.setJunitCode(t.junitCode());
-        tc.setVisible(t.visible());
-        return tc;
-      })
-      .collect(Collectors.toList());
-
-    // Appel du service d'exécution (Celui qu'on a codé précédemment)
-    SubmissionResultDTO executionResult = testExecutionService.executeCode(
-      dto.solutionCode(),
-      tempTestCases
-    );
-
-    if (!executionResult.success()) {
-      // L'IA a généré du code cassé.
-      // On récupère le feedback (ex: "cannot find symbol", "expected <2> but was <3>")
-      throw new RuntimeException("Le code généré est invalide.\nRapport d'exécution :\n" + executionResult.feedback());
-    }
+//    return parseJSON(lastResponse);
+    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
   }
 
   private String callModel(String userPrompt) {
@@ -100,7 +73,7 @@ public class LocalLLMService implements LLMService {
                 Format requis:
                 {"title":"...","description":"...","difficulty":"EASY|MEDIUM|HARD","language":"JAVA",
                 "functionSignature":"...","solutionCode":"...","testCases":[{"junitCode":"@Test void test()...","visible":true}]}
-                Génère des tests unitaires JUnit 5 complets dans le champ junitCode. Ils ne doivent pas appeler la methode créé.
+                Génère des tests unitaires JUnit 5 complets dans le champ junitCode.
                 """;
 
     String fullPrompt = String.format(
@@ -132,14 +105,14 @@ public class LocalLLMService implements LLMService {
     String difficulty = obj.getString("difficulty").trim();
     String language = obj.getString("language").trim();
     String functionSignature = obj.getString("functionSignature").trim();
-    String solutionCode = sanitizeCode(obj.getString("solutionCode").trim());
+    String solutionCode = obj.getString("solutionCode").trim();
 
     JSONArray testCasesJson = obj.getJSONArray("testCases");
     List<LLMGenerationResultDTO.TestCaseDTO> testCases = new ArrayList<>();
     for (int i = 0; i < testCasesJson.length(); i++) {
       JSONObject t = testCasesJson.getJSONObject(i);
       testCases.add(new LLMGenerationResultDTO.TestCaseDTO(
-        sanitizeCode(t.getString("junitCode").trim()),
+        t.getString("junitCode").trim(),
         t.optBoolean("visible", true)
       ));
     }
@@ -151,24 +124,6 @@ public class LocalLLMService implements LLMService {
     );
   }
 
-  private String sanitizeCode(String rawCode) {
-    if (rawCode == null) return "";
-
-
-
-    StringBuilder body = new StringBuilder();
-
-    // 2. Filtrer ligne par ligne
-    rawCode.lines().forEach(line -> {
-      String trimmed = line.trim();
-      // On supprime les lignes package ET import
-      if (!trimmed.startsWith("package ") && !trimmed.startsWith("import ")) {
-        body.append(line).append("\n");
-      }
-    });
-
-    return body.toString().trim();
-  }
 
   private String buildRetryPrompt(String lastResponse, String error) {
     String snippet = (lastResponse != null && lastResponse.length() > 300)

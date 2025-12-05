@@ -31,54 +31,18 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     String className = "Exercise_" + System.nanoTime();
 
     try {
-      // Vérification de base
       if (tests == null || tests.isEmpty()) {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      StringBuilder sb = new StringBuilder();
-      List<String> imports = new ArrayList<>();
-      StringBuilder studentBody = new StringBuilder();
-
-      // On sépare les imports du corps du code étudiant
-      extractImports(codeToRun, imports, studentBody);
-
-      // Partie A : Le Header (Package + Imports standards + Imports étudiant)
-      sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-      sb.append("import java.util.*;\n");
-      sb.append("import java.util.stream.*;\n");
-      sb.append("import java.util.function.*;\n");
-      sb.append("import org.junit.jupiter.api.*;\n");
-      sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
-
-      // Ajout des imports spécifiques de l'étudiant/IA
-      imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
-
-      sb.append("\npublic class ").append(className).append(" {\n\n");
-      sb.append("// --- STUDENT CODE ---\n");
-
-      // === C'EST ICI QU'ON CALCULE LE NOMBRE DE LIGNES À SOUSTRAIRE ===
-      // On compte le nombre de sauts de ligne dans tout ce qu'on a généré avant le code étudiant
-      long lineOffset = sb.toString().lines().count();
-
-      // Partie B : Le code étudiant + Les tests
-      sb.append(studentBody).append("\n\n");
-      sb.append("// --- TESTS ---\n");
-      for (TestCase tc : tests) {
-        sb.append(tc.getJunitCode()).append("\n\n");
-      }
-      sb.append("}\n");
-
-      String fullSource = sb.toString();
-
-//      String fullSource = assembleSource(className, codeToRun, tests);
+      String fullSource = assembleSource(className, codeToRun, tests);
 
       // Debug
       System.out.println("================ CODE SOURCE ================");
       System.out.println(fullSource);
       System.out.println("=============================================");
 
-      Class<?> compiledClass = compileInMemory(className, fullSource, lineOffset);
+      Class<?> compiledClass = compileInMemory(className, fullSource);
 
       return runJUnitTests(compiledClass, tests);
 
@@ -131,7 +95,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     });
   }
 
-  private Class<?> compileInMemory(String className, String sourceCode, long lineOffset) throws CompilationException {
+  private Class<?> compileInMemory(String className, String sourceCode) throws CompilationException {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     List<String> options = new ArrayList<>();
@@ -148,17 +112,8 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     boolean success = task.call();
 
     if (!success) {
-      // ON CORRIGE LES NUMÉROS DE LIGNE ICI
       String errorMsg = diagnostics.getDiagnostics().stream()
-        .map(d -> {
-          // Calcul de la ligne visible pour l'étudiant
-          long realLine = d.getLineNumber() - lineOffset;
-
-          // Si l'erreur est dans le header (négatif), on l'affiche quand même pour info
-          String lineStr = (realLine > 0) ? String.valueOf(realLine) : "System";
-
-          return "Line " + lineStr + ": " + d.getMessage(Locale.ENGLISH);
-        })
+        .map(d -> "Line " + d.getLineNumber() + ": " + d.getMessage(Locale.ENGLISH))
         .collect(Collectors.joining("\n"));
       throw new CompilationException(errorMsg);
     }
@@ -170,40 +125,29 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     }
   }
 
-  // ==================================================================================
-  // === RUNNER JUNIT (Adapté pour les Records) ===
-  // ==================================================================================
   private SubmissionResultDTO runJUnitTests(Class<?> testClass, List<TestCase> dbTestCases) {
     var launcher = LauncherFactory.create();
-
-    // Liste des résultats
     List<SubmissionResultDTO.TestResultDTO> detailedResults = new ArrayList<>();
 
-    // Listener personnalisé
     TestExecutionListener listener = new TestExecutionListener() {
       @Override
       public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
         if (testIdentifier.isTest()) {
+          var methodName = testIdentifier.getDisplayName().replace("()", "");
 
-          String methodName = testIdentifier.getDisplayName().replace("()", "");
-
-          // 1. Récupération ID
-          TestCase matchedTestCase = dbTestCases.stream()
+          var matchedTestCase = dbTestCases.stream()
             .filter(tc -> tc.getJunitCode().contains(methodName))
             .findFirst()
             .orElse(null);
 
-          Long testId = matchedTestCase != null ? matchedTestCase.getId() : null;
-          String hint = "Indice : en cours de développement";
+          var testId = matchedTestCase != null ? matchedTestCase.getId() : null;
+          var hint = "Indice non disponible";
 
-          // --- LOGIQUE DE VISIBILITÉ ---
           String codeToSend = null;
           if (matchedTestCase != null && matchedTestCase.isVisible()) {
             codeToSend = matchedTestCase.getJunitCode();
           }
-          // -----------------------------
 
-          // 2. Analyse résultat
           boolean passed = testExecutionResult.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
           String message = null;
 
@@ -215,7 +159,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
             message = "Test validé avec succès.";
           }
 
-          // 3. Ajout au record (N'oublie pas d'ajouter codeToSend à la fin !)
           detailedResults.add(new SubmissionResultDTO.TestResultDTO(
             testId,
             methodName,
@@ -233,7 +176,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
 
-    // --- CORRECTION ICI POUR LES RECORDS (.passed() au lieu de .isPassed()) ---
     boolean globalSuccess = !detailedResults.isEmpty() &&
       detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
 
