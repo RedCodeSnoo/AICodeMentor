@@ -62,9 +62,50 @@ public class LocalLLMService implements LLMService {
         currentPrompt = buildRetryPrompt(lastResponse, e.getMessage());
       }
     }
-    return parseJSON(lastResponse);
-//    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
+//    return parseJSON(lastResponse);
+    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
   }
+
+  @Override
+  public String generateHint(String description, String studentCode, String failingTest, String error) {
+    String systemPrompt = """
+              Tu es un tuteur pédagogique expert en Java.
+              Un étudiant a échoué à un test spécifique sur un exercice.
+              
+              TES RÈGLES :
+              1. Analyse pourquoi le code de l'étudiant échoue POUR CE TEST PRÉCIS.
+              2. Utilise le message d'erreur et le code du test pour comprendre le décalage.
+              3. Donne un INDICE COURT (1 ou 2 phrases) pour débloquer l'étudiant sur ce cas précis.
+              4. NE DONNE PAS LA SOLUTION. Ne donne pas de code corrigé.
+              5. Sois pédagogique : explique le concept mal compris ou le cas limite oublié (ex: "As-tu pensé aux nombres négatifs ?").
+              """;
+
+    // On construit un prompt riche avec tout le contexte
+    String userPrompt = String.format(
+      "CONSIGNE :\n%s\n\nCODE ÉTUDIANT :\n%s\n\nTEST QUI ÉCHOUE :\n%s\n\nMESSAGE D'ERREUR :\n%s",
+      description, studentCode, failingTest, error
+    );
+
+    String fullPrompt = String.format(
+      "<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n",
+      systemPrompt, userPrompt
+    );
+
+    System.out.println("========= SOUMISSION POUR TEST =========");
+    System.out.println(fullPrompt);
+    System.out.println("========================================");
+
+    var inferParams = new InferenceParameters(fullPrompt)
+      .setTemperature(0.7f)
+      .setStopStrings("<|im_end|>", "<|endoftext|>");
+
+    StringBuilder sb = new StringBuilder();
+    for (LlamaOutput output : model.generate(inferParams)) {
+      sb.append(output.toString());
+    }
+    return sb.toString().trim();
+  }
+
 
   private String callModel(String userPrompt) {
     String systemPrompt = """

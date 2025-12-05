@@ -14,9 +14,6 @@ import org.junit.platform.engine.discovery.DiscoverySelectors;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static fr.uge.aicodementor.service.JavaDynamicCompiler.compile;
-import static fr.uge.aicodementor.service.JavaDynamicCompiler.CompilationException;
-
 @ApplicationScoped
 public class TestExecutionServiceImpl implements TestExecutionService {
 
@@ -34,15 +31,13 @@ public class TestExecutionServiceImpl implements TestExecutionService {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      // --- 1. ASSEMBLAGE DU CODE SOURCE ---
+      // 1. Assemblage
       StringBuilder sb = new StringBuilder();
       List<String> imports = new ArrayList<>();
       StringBuilder studentBody = new StringBuilder();
 
-      // Extraction des imports pour les remonter
       extractImports(codeToRun, imports, studentBody);
 
-      // A. Le Header (Package + Imports)
       sb.append("package fr.uge.aicodementor.dynamic;\n\n");
       sb.append("import java.util.*;\n");
       sb.append("import java.util.stream.*;\n");
@@ -50,18 +45,13 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       sb.append("import org.junit.jupiter.api.*;\n");
       sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
 
-      // Ajout des imports de l'étudiant/IA
       imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
 
       sb.append("\npublic class ").append(className).append(" {\n\n");
       sb.append("// --- STUDENT CODE ---\n");
 
-      // B. Calcul du décalage de ligne (Offset)
-      // C'est le nombre de lignes générées AVANT le code de l'étudiant.
-      // On s'en sert pour corriger les messages d'erreur du compilateur.
       long lineOffset = sb.toString().lines().count();
 
-      // C. Corps du code et Tests
       sb.append(studentBody).append("\n\n");
       sb.append("// --- TESTS ---\n");
       for (TestCase tc : tests) {
@@ -71,27 +61,18 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
       String fullSource = sb.toString();
 
-      // Debug (optionnel)
-      System.out.println("================ CODE SOURCE ================");
-      System.out.println(fullSource);
-      System.out.println("=============================================");
+      // 2. Compilation
+      Class<?> compiledClass = JavaDynamicCompiler.compile(className, fullSource, lineOffset);
 
-      // --- 2. COMPILATION VIA L'UTILITAIRE ---
-      // On passe l'offset pour que l'erreur "Line 15" devienne "Line 1" pour l'étudiant
-      var compiledClass = compile(className, fullSource, lineOffset);
-
-      // --- 3. EXÉCUTION DES TESTS ---
+      // 3. Exécution
       return runJUnitTests(compiledClass, tests);
 
-    } catch (CompilationException e) {
+    } catch (JavaDynamicCompiler.CompilationException e) {
       return new SubmissionResultDTO(false, "COMPILATION_ERROR", e.getMessage(), List.of());
     } catch (Exception e) {
-      e.printStackTrace();
       return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur système: " + e.getMessage(), List.of());
     }
   }
-
-  // --- LOGIQUE INTERNE ---
 
   private void extractImports(String code, List<String> imports, StringBuilder body) {
     if (code == null) return;
@@ -121,7 +102,11 @@ public class TestExecutionServiceImpl implements TestExecutionService {
             .orElse(null);
 
           Long testId = matchedTestCase != null ? matchedTestCase.getId() : null;
-          String hint = "Indice non disponible";
+
+          // --- MODIFICATION ICI : Pas d'indice statique ---
+          String hint = null;
+          // On n'appelle plus getHint() puisqu'il n'existe pas dans ton entité.
+          // ------------------------------------------------
 
           String codeToSend = null;
           if (matchedTestCase != null && matchedTestCase.isVisible()) {
@@ -144,7 +129,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
             methodName,
             passed,
             message,
-            hint,
+            hint, // Sera null
             codeToSend
           ));
         }
@@ -156,7 +141,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
 
-    // Vérifie si tout est passé (compatible record/class selon ton DTO)
     boolean globalSuccess = !detailedResults.isEmpty() &&
       detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
 
