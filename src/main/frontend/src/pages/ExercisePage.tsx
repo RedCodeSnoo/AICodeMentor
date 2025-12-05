@@ -8,6 +8,7 @@ interface Exercise {
   title: string;
   description: string;
   functionSignature: string;
+  concepts?: { id: number, name: string }[];
 }
 
 interface TestResult {
@@ -55,6 +56,8 @@ export function ExercisePage() {
 
   useEffect(() => {
     if (!exerciseId) return;
+
+    // 1. On charge l'exercice
     fetch(`/api/exercises/${exerciseId}`)
       .then(res => {
         if (!res.ok) throw new Error(`Erreur ${res.status}`);
@@ -62,10 +65,33 @@ export function ExercisePage() {
       })
       .then((data: Exercise) => {
         setExercise(data);
-        setCode(data.functionSignature);
+
+        // 2. Si l'utilisateur est connecté, on cherche sa dernière réponse
+        if (currentUser) {
+            fetch(`/api/answers/last/user/${currentUser.id}/exercise/${exerciseId}`)
+                .then(res => {
+                    if (res.ok) return res.json();
+                    return null; // Pas de réponse trouvée (404)
+                })
+                .then(answer => {
+                    if (answer && answer.code) {
+                        // On a trouvé une ancienne réponse -> on la remet
+                        setCode(answer.code);
+                    } else {
+                        // Pas de réponse -> on met le squelette par défaut
+                        setCode(data.functionSignature);
+                    }
+                })
+                .catch(() => {
+                    // En cas d'erreur technique, on met le squelette par défaut
+                    setCode(data.functionSignature);
+                });
+        } else {
+            setCode(data.functionSignature);
+        }
       })
       .catch(() => setError("Cet exercice n'a pas pu être chargé."));
-  }, [exerciseId]);
+  }, [exerciseId, currentUser]);
 
   function handleEditorChange(value: string | undefined) {
     setCode(value || "");
@@ -181,7 +207,13 @@ export function ExercisePage() {
 
         {/* Header */}
         <div className="level mb-5">
-          <div className="level-left"><h1 className="title">{exercise.title}</h1></div>
+          <div className="level-left">
+            <div className="level-item">
+                <div>
+                  <h1 className="title">{exercise.title}</h1>
+                </div>
+            </div>
+          </div>
           <div className="level-right">
             <div className="buttons">
               <button className="button is-light" onClick={() => navigate('/')}>Retour</button>
@@ -190,7 +222,24 @@ export function ExercisePage() {
           </div>
         </div>
 
-        <div className="content mb-5"><p>{exercise.description}</p></div>
+        {/* Tags des concepts */}
+        <div className="tags mb-5">
+          {exercise.concepts && exercise.concepts.map(c => (
+            <span key={c.id} className="tag is-info is-light is-rounded">
+              #{c.name}
+            </span>
+          ))}
+        </div>
+
+        {/* Informations utilisateur */}
+        {currentUser && (
+          <div className="notification is-info is-light mb-4">
+            <strong>Connecté en tant que :</strong> {currentUser.email}
+            <span className={`tag ml-2 ${currentUser.role === 'TEACHER' ? 'is-info' : 'is-success'}`}>
+              {currentUser.role === 'TEACHER' ? 'Enseignant' : 'Étudiant'}
+            </span>
+          </div>
+        )}
 
         {/* Éditeur */}
         <h2 className="subtitle is-4">Votre Solution</h2>

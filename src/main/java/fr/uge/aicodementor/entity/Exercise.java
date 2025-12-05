@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -49,16 +49,15 @@ public final class Exercise {
   @JoinColumn(name = "created_by", nullable = false)
   private final User createdBy;
 
-  @JsonbTransient
+  @JsonIgnore
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<TestCase> testCases = new ArrayList<>();
 
-  @JsonbTransient
+  @JsonIgnore
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Answer> answers = new ArrayList<>();
 
-  @JsonbTransient
-  @ManyToMany
+  @ManyToMany(fetch = FetchType.EAGER)
   @JoinTable(
     name = "exercise_concepts",
     joinColumns = @JoinColumn(name = "exercise_id"),
@@ -123,6 +122,17 @@ public final class Exercise {
   @PreUpdate
   private void onUpdate() {
     this.updatedAt = LocalDateTime.now();
+  }
+
+  public void addConcept(Concept concept) {
+    Objects.requireNonNull(concept);
+    if (!this.concepts.contains(concept)) {
+      this.concepts.add(concept);
+    }
+  }
+
+  public void clearConcepts() {
+    this.concepts.clear();
   }
 
   public void setPublished(boolean published) {

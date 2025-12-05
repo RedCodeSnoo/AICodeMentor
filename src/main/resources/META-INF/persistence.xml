@@ -6,7 +6,6 @@
 
     <persistence-unit name="aicodementorPU" transaction-type="JTA">
 
-        <!-- ⚠️ AJOUTEZ CETTE LIGNE ⚠️ -->
         <jta-data-source>default</jta-data-source>
 
         <class>fr.uge.aicodementor.entity.User</class>

@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.entity;
 
-import jakarta.json.bind.annotation.JsonbTransient;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,11 +31,11 @@ public final class User {
   @Column(name = "created_at")
   private final LocalDateTime createdAt;
 
-  @JsonbTransient
+  @JsonIgnore
   @OneToMany(mappedBy = "createdBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Exercise> createdExercises = new ArrayList<>();
 
-  @JsonbTransient
+  @JsonIgnore
   @OneToMany(mappedBy = "answeredBy", cascade = CascadeType.ALL, orphanRemoval = true)
   private final List<Answer> answers = new ArrayList<>();
 

@@ -1,4 +1,4 @@
-package fr.uge.aicodementor;
+package fr.uge.aicodementor.config;
 
 import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;

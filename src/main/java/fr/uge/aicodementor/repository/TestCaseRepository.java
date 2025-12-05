@@ -49,4 +49,12 @@ public class TestCaseRepository {
       .getResultList();
   }
 
+  @Transactional
+  public void updateJunitCode(Long id, String newCode) {
+    em.createQuery("UPDATE TestCase t SET t.junitCode = :code WHERE t.id = :id")
+      .setParameter("code", newCode)
+      .setParameter("id", id)
+      .executeUpdate();
+  }
+
 }
