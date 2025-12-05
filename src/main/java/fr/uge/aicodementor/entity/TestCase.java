@@ -16,12 +16,12 @@ public final class TestCase {
   private final Long id;
 
   @Column(name = "junit_code", columnDefinition = "CLOB", nullable = false)
-  private final String junitCode;
+  private String junitCode;
 
   @Column(name = "order_index", nullable = false)
   private final int orderIndex;
 
-  private final boolean visible;
+  private boolean visible;
 
   @JsonIgnore
   @ManyToOne(fetch = FetchType.LAZY)
@@ -47,6 +47,13 @@ public final class TestCase {
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
+  }
+
+  public void setJunitCode(String junitCode) {
+    this.junitCode = junitCode;
+  }
+  public void setVisible(boolean visible) {
+    this.visible = visible;
   }
 
   public Long getId() { return id; }

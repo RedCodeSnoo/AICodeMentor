@@ -3,6 +3,7 @@ package fr.uge.aicodementor.resource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import fr.uge.aicodementor.dto.CreateExercisePromptDTO;
+import fr.uge.aicodementor.dto.HintRequestDTO;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
 import fr.uge.aicodementor.dto.RefineRequestDTO;
 import fr.uge.aicodementor.dto.UpdateExerciseDTO;
@@ -16,6 +17,7 @@ import fr.uge.aicodementor.repository.ExerciseRepository;
 import fr.uge.aicodementor.repository.TestCaseRepository;
 import fr.uge.aicodementor.repository.UserRepository;
 import fr.uge.aicodementor.service.LLMService;
+import fr.uge.aicodementor.service.LocalLLMService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -51,6 +53,20 @@ public class ExerciseResource {
     } catch (Exception e) {
       return Response.status(500).entity("{\"message\":\"Erreur: " + e.getMessage() + "\"}").build();
     }
+  }
+
+  @POST
+  @Path("/{id}/hint")
+  public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
+    Exercise exercise = exerciseRepository.findById(id)
+      .orElseThrow(() -> new NotFoundException("Exercise not found"));
+
+    return llmService.generateHint(
+      exercise.getDescription(),
+      request.studentCode(),
+      request.failingTestCode(),
+      request.errorMessage()
+    );
   }
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
