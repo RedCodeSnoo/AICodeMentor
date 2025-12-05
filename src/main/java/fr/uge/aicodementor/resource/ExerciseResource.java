@@ -99,40 +99,86 @@ public class ExerciseResource {
   @Operation(summary = "Raffiner une partie de l'exercice")
   public Response refineExercise(@PathParam("id") Long id, @RequestBody RefineRequestDTO dto) {
     try {
-      Exercise ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+      // 1. On récupère d'abord l'exercice pour le contexte (Signature, Description...)
+      Exercise ex = exerciseRepository.findById(id)
+        .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+
       String result = null;
+
       switch (dto.targetType()) {
         case "TITLE" -> {
           result = llmService.refineTitle(ex.getTitle(), dto.instruction());
+          // Mise à jour en base
           ex.updateContent(result, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+          exerciseRepository.save(ex);
         }
         case "DESCRIPTION" -> {
           result = llmService.refineDescription(ex.getDescription(), dto.instruction());
           ex.updateContent(ex.getTitle(), result, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+          exerciseRepository.save(ex);
         }
         case "SIGNATURE" -> {
           result = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
           ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), result, ex.getSolutionCode());
+          exerciseRepository.save(ex);
         }
         case "SOLUTION" -> {
-          result = llmService.refineSolution(ex.getSolutionCode(), ex.getFunctionSignature(), dto.instruction());
+          // Ici aussi, on peut utiliser currentContent si on veut supporter l'édition sans sauvegarde préalable
+          String currentCode = (dto.currentContent() != null && !dto.currentContent().isBlank())
+            ? dto.currentContent()
+            : ex.getSolutionCode();
+
+          result = llmService.refineSolution(currentCode, ex.getFunctionSignature(), dto.instruction());
           ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), result);
+          exerciseRepository.save(ex);
         }
         case "TEST" -> {
-          if (dto.targetId() == null) return Response.status(400).entity("ID test requis").build();
-          var tc = testCaseRepository.findById(dto.targetId()).orElseThrow(() -> new NotFoundException("Test introuvable"));
-          String context = ex.getTestCases().stream().filter(t -> !t.getId().equals(tc.getId())).limit(3).map(t -> t.getJunitCode()).collect(Collectors.joining("\n\n"));
-          result = llmService.refineTest(tc.getJunitCode(), context, ex.getFunctionSignature(), ex.getDescription(), dto.instruction());
-          testCaseRepository.updateJunitCode(tc.getId(), result);
+          String codeToRefine;
+          boolean isNewTest = false;
+
+          // --- LOGIQUE HYBRIDE ---
+          // 1. Priorité au contenu envoyé par le front (pour les nouveaux tests non sauvegardés)
+          if (dto.currentContent() != null && !dto.currentContent().isBlank()) {
+            codeToRefine = dto.currentContent();
+            // On considère que c'est un nouveau test si l'ID est null ou négatif (si tu gères les ids négatifs en front)
+            if (dto.targetId() == null || dto.targetId() <= 0) {
+              isNewTest = true;
+            }
+          }
+          // 2. Sinon, on cherche en base de données
+          else {
+            if (dto.targetId() == null) return Response.status(400).entity("ID test requis").build();
+            var tc = testCaseRepository.findById(dto.targetId())
+              .orElseThrow(() -> new NotFoundException("Test introuvable"));
+            codeToRefine = tc.getJunitCode();
+          }
+
+          // Contexte pour l'IA (On prend les autres tests pour l'exemple, facultatif mais aide la cohérence)
+          String context = ex.getDescription();
+
+          // Appel LLM
+          result = llmService.refineTest(
+            codeToRefine,
+            context,
+            ex.getFunctionSignature(),
+            ex.getDescription(),
+            dto.instruction()
+          );
+
+          // IMPORTANT : On ne sauvegarde en base QUE si le test existait déjà.
+          // Pour les nouveaux tests, on renvoie juste le texte, le front fera le SAVE global plus tard.
+          if (!isNewTest && dto.targetId() != null) {
+            testCaseRepository.updateJunitCode(dto.targetId(), result);
+          }
         }
       }
 
-      if (!"TEST".equals(dto.targetType())) exerciseRepository.save(ex);
       ObjectNode jsonRes = mapper.createObjectNode();
       jsonRes.put("result", result);
       return Response.ok(jsonRes).build();
+
     } catch (Exception e) {
-      e.printStackTrace();
+      e.printStackTrace(); // Utile pour voir l'erreur dans les logs quarkus
       return Response.status(500).entity("{\"message\":\"" + e.getMessage() + "\"}").build();
     }
   }

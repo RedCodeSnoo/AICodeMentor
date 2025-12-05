@@ -83,11 +83,20 @@ export function ExerciseEditorPage() {
   const handleRefine = async (targetType: 'TITLE' | 'DESCRIPTION' | 'SIGNATURE' | 'SOLUTION' | 'TEST', instruction: string, targetId?: number) => {
     if (!exercise) return;
     setRefining(true);
+    let currentContent = "";
+
+    if (targetType === 'TEST' && targetId !== undefined) {
+      // On trouve le test dans la liste locale (même s'il n'est pas en base)
+      const test = exercise.testCases.find(tc => tc.id === targetId);
+      if (test) currentContent = test.junitCode;
+    } else if (targetType === 'SOLUTION') {
+      currentContent = exercise.solutionCode;
+    }
     try {
       const res = await fetch(`/api/exercises/${exercise.id}/refine`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetType, targetId, instruction })
+        body: JSON.stringify({ targetType, targetId, instruction, currentContent })
       });
       const data = await res.json();
 
@@ -282,7 +291,11 @@ export function ExerciseEditorPage() {
         <button className="button is-small is-info mb-5" onClick={() => {
           setExercise({
             ...exercise,
-            testCases: [...exercise.testCases, {junitCode: "@Test\nvoid testNew() {\n  //...\n}", visible: false}]
+            testCases: [...exercise.testCases, {
+                id: -Date.now(),
+                junitCode: "@Test\nvoid testNew() {\n  //...\n}",
+                visible: false
+            }]
           });
         }}>+ Ajouter un test</button>
 
