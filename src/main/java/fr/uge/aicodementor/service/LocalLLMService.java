@@ -8,19 +8,6 @@ import de.kherud.llama.InferenceParameters;
 import de.kherud.llama.LlamaOutput;
 import de.kherud.llama.args.LogFormat;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
-import fr.uge.aicodementor.dto.SubmissionResultDTO;
-import fr.uge.aicodementor.entity.TestCase;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
-
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -38,7 +25,6 @@ import java.util.regex.Pattern;
 @ApplicationScoped
 @SuppressWarnings("unused")
 public class LocalLLMService implements LLMService {
-
 
   private static final Logger LOGGER = Logger.getLogger(LocalLLMService.class.getName());
   private static final int POOL_SIZE = 2;
@@ -133,26 +119,6 @@ public class LocalLLMService implements LLMService {
     }
   }
 
-
-    for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        System.out.println("[LLM] Tentative " + attempt + "/" + MAX_RETRIES);
-        lastResponse = callModel(currentPrompt);
-
-        System.out.println("==================== TENTATIVE LLM ====================");
-        System.out.println(lastResponse);
-        System.out.println("=======================================================");
-
-        return parseJSON(lastResponse);
-      } catch (Exception e) {
-        System.err.println("[LLM] Erreur tentative " + attempt + ": " + e.getMessage());
-        currentPrompt = buildRetryPrompt(lastResponse, e.getMessage());
-      }
-    }
-//    return parseJSON(lastResponse);
-    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
-  }
-
   @Override
   public String generateHint(String description, String studentCode, String failingTest, String error) {
     String systemPrompt = """
@@ -182,43 +148,9 @@ public class LocalLLMService implements LLMService {
     System.out.println(fullPrompt);
     System.out.println("========================================");
 
-    var inferParams = new InferenceParameters(fullPrompt)
-      .setTemperature(0.7f)
-      .setStopStrings("<|im_end|>", "<|endoftext|>");
-
-    StringBuilder sb = new StringBuilder();
-    for (LlamaOutput output : model.generate(inferParams)) {
-      sb.append(output.toString());
-    }
-    return sb.toString().trim();
+    return queryRawText(systemPrompt, userPrompt, 512, 0.7f);
   }
 
-
-  private String callModel(String userPrompt) {
-    String systemPrompt = """
-                Tu es un générateur d'exercices Java.
-                Réponds UNIQUEMENT avec un JSON valide sur UNE SEULE LIGNE.
-                Format requis:
-                {"title":"...","description":"...","difficulty":"EASY|MEDIUM|HARD","language":"JAVA",
-                "functionSignature":"...","solutionCode":"...","testCases":[{"junitCode":"@Test void test()...","visible":true}]}
-                Génère des tests unitaires JUnit 5 complets dans le champ junitCode.
-                Ne fais jamais de classe mais uniquement une methode
-                """;
-
-    String fullPrompt = String.format(
-      "<|system|>%n%s<|end|>%n<|user|>%n%s<|end|>%n<|assistant|>%n",
-      systemPrompt, userPrompt
-    );
-
-    var inferParams = new InferenceParameters(fullPrompt)
-      .setTemperature(0.5f)
-      .setStopStrings("<|end|>", "<|endoftext|>");
-
-    StringBuilder sb = new StringBuilder();
-    for (LlamaOutput output : model.generate(inferParams)) {
-      sb.append(output.toString());
-
-  // --- RAFFINEMENTS ---
 
   @Override
   public String refineTitle(String current, String instruction) {
@@ -266,8 +198,6 @@ public class LocalLLMService implements LLMService {
     return code.contains("import") ? code : "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n" + code;
   }
 
-  // --- Generation ---
-
   private Skeleton generateSkeleton(String prompt) {
     String system = """
       You are a Java Architect. Output valid JSON.
@@ -275,7 +205,7 @@ public class LocalLLMService implements LLMService {
       Constraint: Title and Description in FRENCH. concepts is a list of strings.
       
       CRITICAL CODE CONSTRAINTS:
-      1. functionSignature MUST be a single STATIC METHOD SIGNATURE (e.g. "public static int sum(int[] arr)").
+      1. functionSignature MUST be a single METHOD SIGNATURE (e.g. "public static int sum(int[] arr)").
       2. DO NOT generate a class wrapper.
       3. DO NOT include method body in signature (use "throws Exception" if needed, but no {}).
 
@@ -305,19 +235,13 @@ public class LocalLLMService implements LLMService {
     );
   }
 
-  private String buildRetryPrompt(String lastResponse, String error) {
-    String snippet = (lastResponse != null && lastResponse.length() > 300)
-      ? lastResponse.substring(0, 300)
-      : (lastResponse != null ? lastResponse : "");
-    return "Erreur: " + error + "\nRéponse invalide: " + snippet + "\nRefais un JSON complet et valide sur une seule ligne avec le champ junitCode.";
-
   private String generateSolution(Skeleton skel) {
     LOGGER.info("   -> Thread Solution");
     return extractJavaCode(queryRawText("""
       Senior Java Expert. Write implementation. Markdown java.
       Constraint: NO TODOs. FULL CODE.
       Constraint: OUTPUT ONLY THE METHOD. NO CLASS WRAPPER.
-      Constraint: The method MUST be STATIC.
+      Constraint: The method MUST not be STATIC.
       """, "Signature:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), 2048, 0.4f));
   }
 
@@ -348,8 +272,6 @@ public class LocalLLMService implements LLMService {
     }
     return tests;
   }
-
-  // --- OUTILS TECHNIQUES ---
 
   private String cleanConversationalFiller(String text) {
     if (text == null) return "";
