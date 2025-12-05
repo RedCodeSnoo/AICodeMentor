@@ -11,12 +11,11 @@ import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 
-import javax.tools.*;
-import java.io.ByteArrayOutputStream;
-import java.io.OutputStream;
-import java.net.URI;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static fr.uge.aicodementor.service.JavaDynamicCompiler.compile;
+import static fr.uge.aicodementor.service.JavaDynamicCompiler.CompilationException;
 
 @ApplicationScoped
 public class TestExecutionServiceImpl implements TestExecutionService {
@@ -35,15 +34,53 @@ public class TestExecutionServiceImpl implements TestExecutionService {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      String fullSource = assembleSource(className, codeToRun, tests);
+      // --- 1. ASSEMBLAGE DU CODE SOURCE ---
+      StringBuilder sb = new StringBuilder();
+      List<String> imports = new ArrayList<>();
+      StringBuilder studentBody = new StringBuilder();
 
-      // Debug
+      // Extraction des imports pour les remonter
+      extractImports(codeToRun, imports, studentBody);
+
+      // A. Le Header (Package + Imports)
+      sb.append("package fr.uge.aicodementor.dynamic;\n\n");
+      sb.append("import java.util.*;\n");
+      sb.append("import java.util.stream.*;\n");
+      sb.append("import java.util.function.*;\n");
+      sb.append("import org.junit.jupiter.api.*;\n");
+      sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
+
+      // Ajout des imports de l'étudiant/IA
+      imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
+
+      sb.append("\npublic class ").append(className).append(" {\n\n");
+      sb.append("// --- STUDENT CODE ---\n");
+
+      // B. Calcul du décalage de ligne (Offset)
+      // C'est le nombre de lignes générées AVANT le code de l'étudiant.
+      // On s'en sert pour corriger les messages d'erreur du compilateur.
+      long lineOffset = sb.toString().lines().count();
+
+      // C. Corps du code et Tests
+      sb.append(studentBody).append("\n\n");
+      sb.append("// --- TESTS ---\n");
+      for (TestCase tc : tests) {
+        sb.append(tc.getJunitCode()).append("\n\n");
+      }
+      sb.append("}\n");
+
+      String fullSource = sb.toString();
+
+      // Debug (optionnel)
       System.out.println("================ CODE SOURCE ================");
       System.out.println(fullSource);
       System.out.println("=============================================");
 
-      Class<?> compiledClass = compileInMemory(className, fullSource);
+      // --- 2. COMPILATION VIA L'UTILITAIRE ---
+      // On passe l'offset pour que l'erreur "Line 15" devienne "Line 1" pour l'étudiant
+      var compiledClass = compile(className, fullSource, lineOffset);
 
+      // --- 3. EXÉCUTION DES TESTS ---
       return runJUnitTests(compiledClass, tests);
 
     } catch (CompilationException e) {
@@ -55,33 +92,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   }
 
   // --- LOGIQUE INTERNE ---
-
-  private String assembleSource(String className, String studentCode, List<TestCase> tests) {
-    StringBuilder sb = new StringBuilder();
-    List<String> imports = new ArrayList<>();
-    StringBuilder studentBody = new StringBuilder();
-
-    extractImports(studentCode, imports, studentBody);
-
-    sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-    sb.append("import java.util.*;\n");
-    sb.append("import java.util.stream.*;\n");
-    sb.append("import java.util.function.*;\n");
-    sb.append("import org.junit.jupiter.api.*;\n");
-    sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
-
-    imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
-
-    sb.append("\npublic class ").append(className).append(" {\n\n");
-    sb.append("// --- STUDENT CODE ---\n");
-    sb.append(studentBody).append("\n\n");
-    sb.append("// --- TESTS ---\n");
-    for (TestCase tc : tests) {
-      sb.append(tc.getJunitCode()).append("\n\n");
-    }
-    sb.append("}\n");
-    return sb.toString();
-  }
 
   private void extractImports(String code, List<String> imports, StringBuilder body) {
     if (code == null) return;
@@ -95,36 +105,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     });
   }
 
-  private Class<?> compileInMemory(String className, String sourceCode) throws CompilationException {
-    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-    List<String> options = new ArrayList<>();
-    options.add("-classpath");
-    options.add(System.getProperty("java.class.path"));
-
-    InMemoryFileManager fileManager = new InMemoryFileManager(compiler.getStandardFileManager(null, null, null));
-    List<JavaFileObject> sourceFiles = Collections.singletonList(new InMemorySourceFile(className, sourceCode));
-
-    JavaCompiler.CompilationTask task = compiler.getTask(
-      null, fileManager, diagnostics, options, null, sourceFiles
-    );
-
-    boolean success = task.call();
-
-    if (!success) {
-      String errorMsg = diagnostics.getDiagnostics().stream()
-        .map(d -> "Line " + d.getLineNumber() + ": " + d.getMessage(Locale.ENGLISH))
-        .collect(Collectors.joining("\n"));
-      throw new CompilationException(errorMsg);
-    }
-
-    try {
-      return fileManager.getClassLoader(null).loadClass("fr.uge.aicodementor.dynamic." + className);
-    } catch (ClassNotFoundException e) {
-      throw new CompilationException("Classe compilée introuvable: " + e.getMessage());
-    }
-  }
-
   private SubmissionResultDTO runJUnitTests(Class<?> testClass, List<TestCase> dbTestCases) {
     var launcher = LauncherFactory.create();
     List<SubmissionResultDTO.TestResultDTO> detailedResults = new ArrayList<>();
@@ -133,15 +113,15 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       @Override
       public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
         if (testIdentifier.isTest()) {
-          var methodName = testIdentifier.getDisplayName().replace("()", "");
+          String methodName = testIdentifier.getDisplayName().replace("()", "");
 
-          var matchedTestCase = dbTestCases.stream()
+          TestCase matchedTestCase = dbTestCases.stream()
             .filter(tc -> tc.getJunitCode().contains(methodName))
             .findFirst()
             .orElse(null);
 
-          var testId = matchedTestCase != null ? matchedTestCase.getId() : null;
-          var hint = "Indice non disponible";
+          Long testId = matchedTestCase != null ? matchedTestCase.getId() : null;
+          String hint = "Indice non disponible";
 
           String codeToSend = null;
           if (matchedTestCase != null && matchedTestCase.isVisible()) {
@@ -176,6 +156,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
 
+    // Vérifie si tout est passé (compatible record/class selon ton DTO)
     boolean globalSuccess = !detailedResults.isEmpty() &&
       detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
 
@@ -189,59 +170,5 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       feedback,
       detailedResults
     );
-  }
-
-  // --- CLASSES INTERNES ---
-
-  static class CompilationException extends Exception {
-    public CompilationException(String msg) { super(msg); }
-  }
-
-  static class InMemorySourceFile extends SimpleJavaFileObject {
-    final String code;
-    InMemorySourceFile(String name, String code) {
-      super(URI.create("string:///fr/uge/aicodementor/dynamic/" + name + Kind.SOURCE.extension), Kind.SOURCE);
-      this.code = code;
-    }
-    @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return code; }
-  }
-
-  static class InMemoryFileManager extends ForwardingJavaFileManager<StandardJavaFileManager> {
-    private final Map<String, ByteArrayOutputStreamJavaFileObject> outputFiles = new HashMap<>();
-
-    protected InMemoryFileManager(StandardJavaFileManager fileManager) {
-      super(fileManager);
-    }
-
-    @Override
-    public JavaFileObject getJavaFileForOutput(Location location, String className, JavaFileObject.Kind kind, FileObject sibling) {
-      var file = new ByteArrayOutputStreamJavaFileObject(className, kind);
-      outputFiles.put(className, file);
-      return file;
-    }
-
-    @Override
-    public ClassLoader getClassLoader(Location location) {
-      return new ClassLoader() {
-        @Override
-        protected Class<?> findClass(String name) throws ClassNotFoundException {
-          var file = outputFiles.get(name);
-          if (file != null) {
-            byte[] bytes = file.getBytes();
-            return defineClass(name, bytes, 0, bytes.length);
-          }
-          return super.findClass(name);
-        }
-      };
-    }
-  }
-
-  static class ByteArrayOutputStreamJavaFileObject extends SimpleJavaFileObject {
-    private final ByteArrayOutputStream bos = new ByteArrayOutputStream();
-    ByteArrayOutputStreamJavaFileObject(String name, Kind kind) {
-      super(URI.create("string:///" + name.replace('.', '/') + kind.extension), kind);
-    }
-    @Override public OutputStream openOutputStream() { return bos; }
-    public byte[] getBytes() { return bos.toByteArray(); }
   }
 }

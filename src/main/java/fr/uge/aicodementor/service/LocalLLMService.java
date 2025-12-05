@@ -62,8 +62,8 @@ public class LocalLLMService implements LLMService {
         currentPrompt = buildRetryPrompt(lastResponse, e.getMessage());
       }
     }
-//    return parseJSON(lastResponse);
-    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
+    return parseJSON(lastResponse);
+//    throw new RuntimeException("Impossible de générer un JSON valide après " + MAX_RETRIES + " tentatives");
   }
 
   private String callModel(String userPrompt) {
@@ -74,6 +74,7 @@ public class LocalLLMService implements LLMService {
                 {"title":"...","description":"...","difficulty":"EASY|MEDIUM|HARD","language":"JAVA",
                 "functionSignature":"...","solutionCode":"...","testCases":[{"junitCode":"@Test void test()...","visible":true}]}
                 Génère des tests unitaires JUnit 5 complets dans le champ junitCode.
+                Ne fais jamais de classe mais uniquement une methode
                 """;
 
     String fullPrompt = String.format(
