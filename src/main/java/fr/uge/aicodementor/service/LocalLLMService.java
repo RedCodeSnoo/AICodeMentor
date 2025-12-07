@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.kherud.llama.LlamaModel;
 import de.kherud.llama.ModelParameters;
 import de.kherud.llama.InferenceParameters;
-import de.kherud.llama.LlamaOutput;
 import de.kherud.llama.args.LogFormat;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
@@ -20,7 +19,6 @@ import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @ApplicationScoped
@@ -45,11 +43,13 @@ public class LocalLLMService implements LLMService {
     var gpuParams = new ModelParameters()
       .setModel(MODEL_PATH)
       .setGpuLayers(999);
+
     LlamaModel.setLogger(LogFormat.TEXT, (level, message) -> {
       if (level.name().equals("ERROR") || level.name().equals("WARN")) {
         LOGGER.warning("LLAMA_LOG [" + level + "]: " + message.trim());
       }
     });
+
     for (int i = 0; i < POOL_SIZE; i++) {
       try {
         var model = new LlamaModel(gpuParams);
@@ -105,8 +105,10 @@ public class LocalLLMService implements LLMService {
         LOGGER.info("⚡ Étape 2 : Solution & Tests (Parallèle)...");
         var futureSolution = executor.submit(() -> generateSolution(skeleton));
         var futureTests = executor.submit(() -> generateTests(skeleton, nbTests));
+
         var solutionCode = futureSolution.get();
         var testCases = futureTests.get();
+
         LOGGER.info("🎉 Génération réussie !");
         return new LLMGenerationResultDTO(
           skeleton.title(), skeleton.description(), skeleton.difficulty(),
@@ -127,35 +129,24 @@ public class LocalLLMService implements LLMService {
     Objects.requireNonNull(studentCode);
     Objects.requireNonNull(failingTest);
     Objects.requireNonNull(error);
-
     var systemPrompt = """
-              Tu es un tuteur pédagogique expert en Java.
-              Un étudiant a échoué à un test spécifique sur un exercice.
-              
-              TES RÈGLES :
-              1. Analyse pourquoi le code de l'étudiant échoue POUR CE TEST PRÉCIS.
-              2. Utilise le message d'erreur et le code du test pour comprendre le décalage.
-              3. Donne un INDICE COURT (1 ou 2 phrases) pour débloquer l'étudiant sur ce cas précis.
-              4. NE DONNE PAS LA SOLUTION. Ne donne pas de code corrigé.
-              5. Sois pédagogique : explique le concept mal compris ou le cas limite oublié (ex: "As-tu pensé aux nombres négatifs ?").
+              You are a concise pedagogical tutor.
+              Your role is to provide A SINGLE textual hint to help a stuck student.
+
+              STRICT OUTPUT RULES:
+              1. LANGUAGE: The output MUST be in FRENCH.
+              2. NO CODE: Do NOT write any Java code or ``` blocks. Absolutely forbidden.
+              3. LENGTH: Maximum 2 short sentences.
+              4. CONTENT: Ask a guiding question or point out the forgotten edge case (e.g., "As-tu pensé aux listes vides ?").
+              5. NO SOLUTION: Do NOT give the corrected code.
+              6. NO FILLER: Do not start with "Here is a hint" or "Voici un indice". Start directly with the hint.
               """;
-
-    // On construit un prompt riche avec tout le contexte
     var userPrompt = String.format(
-      "CONSIGNE :\n%s\n\nCODE ÉTUDIANT :\n%s\n\nTEST QUI ÉCHOUE :\n%s\n\nMESSAGE D'ERREUR :\n%s",
-      description, studentCode, failingTest, error
+      "CONTEXTE :\n%s\n\nCODE ÉTUDIANT :\n%s\n\nERREUR :\n%s\n\nCODE DU TEST :\n%s",
+      description, studentCode, error, failingTest
     );
-
-    var fullPrompt = String.format(
-      "<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n",
-      systemPrompt, userPrompt
-    );
-
-    System.out.println("========= SOUMISSION POUR TEST =========");
-    System.out.println(fullPrompt);
-    System.out.println("========================================");
-
-    return queryRawText(systemPrompt, userPrompt, 512, 0.7f);
+    LOGGER.info("🤖 Génération d'indice (Mode Cerveau Anglais -> Sortie FR)...");
+    return cleanConversationalFiller(queryRawText(systemPrompt, userPrompt, 128, 0.7f));
   }
 
 
@@ -201,6 +192,7 @@ public class LocalLLMService implements LLMService {
       Format: Markdown block (```java).
       Constraint: FULL CODE ONLY.
       Constraint: OUTPUT ONLY THE METHOD. NO CLASS WRAPPER.
+      Constraint: The method MUST be STATIC.
       """, "Signature:\n" + signature + "\nCode:\n" + currentCode + "\nInstruction:\n" + instruction, 2048, 0.2f));
   }
 
@@ -215,8 +207,9 @@ public class LocalLLMService implements LLMService {
       You are a JUnit 5 Expert. Task: Modify unit test.
       Format: Markdown block (```java). Constraint: @Test method only.
       """, "Context:\n" + description + "\nTest:\n" + currentTest + "\nInstruction:\n" + instruction, 2048, 0.4f);
+
     var code = extractJavaCode(raw);
-    return code.contains("import") ? code : "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n" + code;
+    return code.replaceAll("import .*?;", "").trim();
   }
 
   private Skeleton generateSkeleton(String prompt) {
@@ -262,18 +255,29 @@ public class LocalLLMService implements LLMService {
       Senior Java Expert. Write implementation. Markdown java.
       Constraint: NO TODOs. FULL CODE.
       Constraint: OUTPUT ONLY THE METHOD. NO CLASS WRAPPER.
-      Constraint: The method MUST not be STATIC.
+      Constraint: The method MUST be STATIC.
+      Constraint: Respect the signature provided below.
       """, "Signature:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), 2048, 0.4f));
   }
 
   private List<TestCaseDTO> generateTests(Skeleton skel, int nbTests) {
     LOGGER.info("   -> Thread Tests (" + nbTests + ")");
-    var raw = queryRawText(String.format(
-        "QA Expert. Write %d JUnit 5 tests. Markdown java. " +
-          "Constraint: The method to test is STATIC and located in a class named 'Solution'. Call it like 'Solution.myMethod()'. " +
-          "Constraint: NO CLASS WRAPPER around your tests. Just the @Test methods.", nbTests),
-      "Signature:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), nbTests > 2 ? 4096 : 2048, 0.5f);
+    var methodName = extractMethodName(skel.functionSignature());
+
+    var prompt = String.format(
+      "QA Expert. Write %d JUnit 5 tests. Markdown java. " +
+        "Constraint: Test ONLY the method '%s'. " +
+        "Constraint: Call the method DIRECTLY like '%s(...)', NEVER use a class prefix like 'Solution.%s(...)'. " +
+        "Constraint: NO CLASS WRAPPER. Just the @Test methods. " +
+        "Constraint: USE JUnit 5 assertions: 'assertEquals(expected, actual)', 'assertTrue(...)'. NEVER use 'assert'. " +
+        "Constraint: ALWAYS add 'throws Exception' to the test method signature.",
+      nbTests, methodName, methodName, methodName);
+
+    var raw = queryRawText(prompt, "Signature:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), nbTests > 2 ? 4096 : 2048, 0.5f);
     var fullCode = extractJavaCode(raw);
+    if (methodName != null && !methodName.isEmpty()) {
+      fullCode = fullCode.replaceAll("\\b[A-Z]\\w+\\." + Pattern.quote(methodName) + "\\(", methodName + "(");
+    }
     var tests = new ArrayList<TestCaseDTO>();
     var parts = fullCode.split("@Test");
     for (var i = 1; i < parts.length; i++) {
@@ -283,15 +287,29 @@ public class LocalLLMService implements LLMService {
         var closeIndex = findMatchingCloseBrace(part, openIndex);
         if (closeIndex != -1) {
           var methodBody = part.substring(0, closeIndex + 1);
-          var finalCode = "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n@Test\n" + methodBody;
+          if (!methodBody.contains("throws Exception")) {
+            methodBody = methodBody.replaceFirst("\\)\\s*\\{", ") throws Exception {");
+          }
+          methodBody = methodBody.replaceAll("assert\\s+(\\w+)\\s*==\\s*([^:;]+)(?:\\s*:[^;]+)?;", "assertEquals($2, $1);");
+          var finalCode = "@Test\n" + methodBody;
           tests.add(new TestCaseDTO(finalCode, true));
         }
       }
     }
     if (tests.isEmpty()) {
-      tests.add(new TestCaseDTO("import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n\n" + fullCode, true));
+      String cleanedCode = fullCode.replaceAll("import .*?;", "").trim();
+      tests.add(new TestCaseDTO(cleanedCode, true));
     }
     return tests;
+  }
+
+  private String extractMethodName(String signature) {
+    if (signature == null) return "";
+    var matcher = Pattern.compile("(\\w+)\\s*\\(").matcher(signature);
+    if (matcher.find()) {
+      return matcher.group(1);
+    }
+    return "";
   }
 
   private String cleanConversationalFiller(String text) {

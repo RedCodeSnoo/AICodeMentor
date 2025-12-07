@@ -45,9 +45,22 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       extractImports(codeToRun, imports, studentBody);
 
       sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-      sb.append("import java.util.*;\n");
-      sb.append("import java.util.stream.*;\n");
-      sb.append("import java.util.function.*;\n");
+
+      // --- Packages Utilitaires Standards ---
+      sb.append("import java.util.*;\n");              // List, Map, Set, Arrays, Optional...
+      sb.append("import java.util.stream.*;\n");       // Stream, Collectors, IntStream...
+      sb.append("import java.util.function.*;\n");     // Function, Predicate, Supplier...
+      sb.append("import java.util.regex.*;\n");        // Pattern, Matcher (utile pour les exos String)
+      sb.append("import java.math.*;\n");              // BigInteger, BigDecimal (utile pour les exos Maths)
+      sb.append("import java.lang.reflect.*;\n");      // Array (utile pour les Tableaux génériques)
+
+      // --- Imports Statiques "Confort" (Plus besoin de préfixer) ---
+      sb.append("import static java.lang.Math.*;\n");          // abs, min, max, pow, sqrt...
+      sb.append("import static java.util.Objects.*;\n");       // requireNonNull, checkIndex, isNull...
+      sb.append("import static java.util.Arrays.*;\n");        // asList, sort...
+      sb.append("import static java.util.Collections.*;\n");   // emptyList, reverse, shuffle...
+
+      // --- JUnit (Tests) ---
       sb.append("import org.junit.jupiter.api.*;\n");
       sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
 
