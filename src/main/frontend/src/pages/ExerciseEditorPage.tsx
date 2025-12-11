@@ -3,7 +3,6 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useUser } from '../context/UserContext';
 
-// --- Composant pour la retouche IA ---
 const AiRefineInput = ({ onRefine, loading }: { onRefine: (prompt: string) => void, loading: boolean }) => {
   const [input, setInput] = useState("");
   return (
@@ -12,7 +11,7 @@ const AiRefineInput = ({ onRefine, loading }: { onRefine: (prompt: string) => vo
         <input
           className="input is-small"
           type="text"
-          placeholder="Ex: Reformule, Ajoute un cas limite..."
+          placeholder="Ex: Reformule..."
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => { if(e.key === 'Enter') onRefine(input); }}
@@ -37,7 +36,11 @@ interface TestCase {
   visible: boolean;
 }
 
-// Mise à jour de l'interface pour inclure les concepts
+interface Concept {
+  id: number;
+  name: string;
+}
+
 interface ExerciseData {
   id: number;
   title: string;
@@ -47,8 +50,20 @@ interface ExerciseData {
   functionSignature: string;
   solutionCode: string;
   published: boolean;
-  concepts: { id: number, name: string }[]; // <--- Les concepts reçus du backend
+  concepts: Concept[];
   testCases: TestCase[];
+}
+
+interface TestResult {
+    passed: boolean;
+    message: string;
+}
+
+interface VerifyResult {
+    success: boolean;
+    globalStatus: string;
+    feedback: string;
+    results: TestResult[];
 }
 
 export function ExerciseEditorPage() {
@@ -59,39 +74,38 @@ export function ExerciseEditorPage() {
   const [exercise, setExercise] = useState<ExerciseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refining, setRefining] = useState(false);
-
-  // Nouvel état pour l'input d'ajout de concept
   const [newConcept, setNewConcept] = useState("");
+
+  // États pour la vérification
+  const [verifying, setVerifying] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
 
   useEffect(() => {
     fetch(`/api/exercises/${exerciseId}`)
       .then(res => res.json())
       .then(data => {
-        // On récupère aussi les tests
         fetch(`/api/testcases/exercise/${exerciseId}`)
           .then(res => res.json())
           .then(tests => {
-            // Si data.concepts est null (cas vieux exercices), on met un tableau vide
-            const loadedConcepts = data.concepts || [];
-            setExercise({ ...data, concepts: loadedConcepts, testCases: tests });
+            const safeData = { ...data, difficulty: data.difficulty || 'L1' };
+            setExercise({ ...safeData, concepts: data.concepts || [], testCases: tests });
             setLoading(false);
           });
       })
       .catch(err => console.error(err));
   }, [exerciseId]);
 
-  const handleRefine = async (targetType: 'TITLE' | 'DESCRIPTION' | 'SIGNATURE' | 'SOLUTION' | 'TEST', instruction: string, targetId?: number) => {
+  const handleRefine = async (targetType: string, instruction: string, targetId?: number) => {
     if (!exercise) return;
     setRefining(true);
     let currentContent = "";
-
     if (targetType === 'TEST' && targetId !== undefined) {
-      // On trouve le test dans la liste locale (même s'il n'est pas en base)
       const test = exercise.testCases.find(tc => tc.id === targetId);
       if (test) currentContent = test.junitCode;
     } else if (targetType === 'SOLUTION') {
       currentContent = exercise.solutionCode;
     }
+
     try {
       const res = await fetch(`/api/exercises/${exercise.id}/refine`, {
         method: 'POST',
@@ -101,19 +115,19 @@ export function ExerciseEditorPage() {
       const data = await res.json();
 
       if (res.ok) {
-        if (targetType === 'TITLE') {
-            setExercise({...exercise, title: data.result});
-        } else if (targetType === 'DESCRIPTION') {
-            setExercise({...exercise, description: data.result});
-        } else if (targetType === 'SIGNATURE') {
-            setExercise({...exercise, functionSignature: data.result});
-        } else if (targetType === 'SOLUTION') {
+        if (targetType === 'TITLE') setExercise({...exercise, title: data.result});
+        else if (targetType === 'DESCRIPTION') setExercise({...exercise, description: data.result});
+        else if (targetType === 'SIGNATURE') setExercise({...exercise, functionSignature: data.result});
+        else if (targetType === 'SOLUTION') {
             setExercise({...exercise, solutionCode: data.result});
-        } else if (targetType === 'TEST' && targetId !== undefined) {
+            setVerifyResult(null); // On efface le résultat de vérif précédent
+        }
+        else if (targetType === 'TEST') {
             const newTests = exercise.testCases.map(tc =>
                 tc.id === targetId ? {...tc, junitCode: data.result} : tc
             );
             setExercise({...exercise, testCases: newTests});
+            setVerifyResult(null);
         }
       } else {
         alert("Erreur IA: " + (data.message || "Une erreur est survenue"));
@@ -126,12 +140,40 @@ export function ExerciseEditorPage() {
     }
   };
 
-  // --- Gestion des Concepts (Tags) ---
+  const handleVerify = async () => {
+    if (!exercise) return;
+    setVerifying(true);
+    setVerifyResult(null);
+    try {
+        const payload = {
+            solutionCode: exercise.solutionCode,
+            testCodes: exercise.testCases.map(tc => tc.junitCode)
+        };
+
+        const res = await fetch(`/api/exercises/${exercise.id}/verify`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+
+        // Maintenant le backend renvoie toujours un JSON valide, même en cas d'erreur de compil
+        const result = await res.json();
+        setVerifyResult(result);
+
+    } catch (e: any) {
+        setVerifyResult({
+            success: false,
+            globalStatus: 'ERROR',
+            feedback: "Erreur technique : " + e.message,
+            results: []
+        });
+    }
+    finally { setVerifying(false); }
+  };
+
   const handleAddConcept = () => {
     if (!newConcept.trim() || !exercise) return;
-    // On ajoute visuellement le concept (l'ID temporaire négatif évite les conflits de clés React)
-    const conceptToAdd = { id: -Date.now(), name: newConcept.trim() };
-    setExercise({ ...exercise, concepts: [...exercise.concepts, conceptToAdd] });
+    setExercise({ ...exercise, concepts: [...exercise.concepts, { id: -Date.now(), name: newConcept.trim() }] });
     setNewConcept("");
   };
 
@@ -141,12 +183,9 @@ export function ExerciseEditorPage() {
     newConcepts.splice(index, 1);
     setExercise({ ...exercise, concepts: newConcepts });
   };
-  // -----------------------------------
 
   const handleSave = async (publish: boolean) => {
     if (!exercise) return;
-
-    // On prépare le DTO. Pour les concepts, on envoie juste la liste des noms (strings).
     const dto = {
       title: exercise.title,
       description: exercise.description,
@@ -155,7 +194,7 @@ export function ExerciseEditorPage() {
       functionSignature: exercise.functionSignature,
       solutionCode: exercise.solutionCode,
       published: publish,
-      concepts: exercise.concepts.map(c => c.name), // <--- Mapping important
+      concepts: exercise.concepts.map(c => c.name),
       testCases: exercise.testCases
     };
 
@@ -170,8 +209,10 @@ export function ExerciseEditorPage() {
 
   const handleDelete = async () => {
     if(!confirm("Supprimer définitivement cet exercice ?")) return;
-    await fetch(`/api/exercises/${exerciseId}`, { method: 'DELETE' });
-    navigate('/');
+    try {
+        await fetch(`/api/exercises/${exerciseId}`, { method: 'DELETE' });
+        navigate('/');
+    } catch (err) { alert("Erreur suppression"); }
   };
 
   const handleLogout = () => {
@@ -196,48 +237,63 @@ export function ExerciseEditorPage() {
           </div>
         </div>
 
-        <div className="field">
-          <label className="label">Titre</label>
-          <input className="input" value={exercise.title} onChange={e => setExercise({...exercise, title: e.target.value})} />
-           <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('TITLE', txt)} />
+        <div className="columns">
+            <div className="column">
+                <div className="field">
+                  <label className="label">Titre</label>
+                  <input className="input" value={exercise.title} onChange={e => setExercise({...exercise, title: e.target.value})} />
+                   <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('TITLE', txt)} />
+                </div>
+            </div>
+            <div className="column is-narrow">
+                <div className="field">
+                  <label className="label">Niveau</label>
+                  <div className="control">
+                    <div className="select">
+                      <select
+                        value={exercise.difficulty}
+                        onChange={(e) => setExercise({ ...exercise, difficulty: e.target.value })}
+                      >
+                        <option value="L1">L1</option>
+                        <option value="L2">L2</option>
+                        <option value="L3">L3</option>
+                        <option value="M1">M1</option>
+                        <option value="M2">M2</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+            </div>
         </div>
 
-        {/* --- NOUVEAU BLOC : Gestion des Concepts --- */}
         <div className="field">
-          <label className="label">Concepts & Mots-clés</label>
+          <label className="label">Concepts</label>
           <div className="box" style={{ padding: '1rem' }}>
             <div className="tags are-medium mb-3">
-              {exercise.concepts && exercise.concepts.length > 0 ? (
-                exercise.concepts.map((c, idx) => (
+              {exercise.concepts.map((c, idx) => (
                   <span key={c.id || idx} className="tag is-info is-light">
                     {c.name}
                     <button className="delete is-small" onClick={() => handleRemoveConcept(idx)}></button>
                   </span>
-                ))
-              ) : (
-                <span className="has-text-grey is-size-7">Aucun concept associé. Ajoutez-en ci-dessous.</span>
-              )}
+                ))}
             </div>
             <div className="field has-addons">
               <div className="control">
                 <input
                   className="input is-small"
                   type="text"
-                  placeholder="Nouveau concept (ex: Boucles)"
+                  placeholder="Nouveau concept..."
                   value={newConcept}
                   onChange={e => setNewConcept(e.target.value)}
                   onKeyDown={e => { if(e.key === 'Enter') handleAddConcept(); }}
                 />
               </div>
               <div className="control">
-                <button className="button is-small is-success" onClick={handleAddConcept}>
-                  + Ajouter
-                </button>
+                <button className="button is-small is-success" onClick={handleAddConcept}>+</button>
               </div>
             </div>
           </div>
         </div>
-        {/* ------------------------------------------- */}
 
         <div className="field">
           <label className="label">Énoncé</label>
@@ -252,7 +308,64 @@ export function ExerciseEditorPage() {
             <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('SIGNATURE', txt)} />
           </div>
           <div className="column">
-            <label className="label">Solution Complète</label>
+            <div className="level mb-2">
+                <div className="level-left"><label className="label mb-0">Solution (Référence)</label></div>
+                <div className="level-right">
+                    <button
+                        className={`button is-small ${verifying ? 'is-loading' : 'is-primary'}`}
+                        onClick={handleVerify}
+                    >
+                        <span className="icon"><i className="fas fa-play"></i></span>
+                        <span>Vérifier la Solution</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* --- AFFICHAGE SIMPLIFIÉ DU RÉSULTAT --- */}
+            {verifyResult && (
+                <article className={`message is-small mb-3 ${verifyResult.success ? 'is-success' : 'is-danger'}`}>
+                  <div className="message-header">
+                    <p>
+                        {verifyResult.success
+                            ? "✅ Code valide : Tous les tests passent."
+                            : "❌ Vérification échouée"}
+                    </p>
+                    <button className="delete" aria-label="delete" onClick={() => setVerifyResult(null)}></button>
+                  </div>
+
+                  <div className="message-body">
+                    {/* Erreur de compilation ou système */}
+                    {!verifyResult.success && verifyResult.results.length === 0 && (
+                        <div>
+                            <strong>Erreur de compilation :</strong>
+                            <pre className="mt-2 has-background-white-ter has-text-danger p-2" style={{whiteSpace: 'pre-wrap'}}>
+                                {verifyResult.feedback || "Erreur inconnue"}
+                            </pre>
+                        </div>
+                    )}
+
+                    {/* Liste simple des tests échoués */}
+                    {!verifyResult.success && verifyResult.results.length > 0 && (
+                        <div>
+                            <strong>Tests échoués :</strong>
+                            <ul className="mt-2 ml-4" style={{listStyleType: 'disc'}}>
+                                {verifyResult.results.map((res, i) => (
+                                    <li key={i} className={res.passed ? "has-text-success" : "has-text-danger has-text-weight-bold"}>
+                                        Test #{i+1} : {res.passed ? "OK" : "ÉCHEC"}
+                                        {!res.passed && (
+                                            <span className="is-size-7 has-text-grey ml-2">
+                                                ({res.message})
+                                            </span>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                  </div>
+                </article>
+            )}
+
             <Editor height="200px" language="java" theme="vs-dark" value={exercise.solutionCode} onChange={v => setExercise({...exercise, solutionCode: v || ''})} />
             <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('SOLUTION', txt)} />
           </div>
@@ -268,8 +381,7 @@ export function ExerciseEditorPage() {
                 <div className="level-right">
                     <label className="checkbox mr-4">
                         <input type="checkbox" checked={tc.visible} onChange={e => {
-                           const newTests = [...exercise.testCases];
-                           newTests[idx].visible = e.target.checked;
+                           const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, visible: e.target.checked} : t);
                            setExercise({...exercise, testCases: newTests});
                         }} /> Visible par l'étudiant
                     </label>
@@ -279,11 +391,17 @@ export function ExerciseEditorPage() {
                     }}></button>
                 </div>
              </div>
-             <Editor height="120px" language="java" theme="vs-dark" value={tc.junitCode} options={{ minimap: { enabled: false }, lineNumbers: 'off' }} onChange={v => {
-                   const newTests = [...exercise.testCases];
-                   newTests[idx].junitCode = v || '';
+             <Editor
+                height="120px"
+                language="java"
+                theme="vs-dark"
+                value={tc.junitCode}
+                options={{ minimap: { enabled: false }, lineNumbers: 'off' }}
+                onChange={v => {
+                   const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, junitCode: v || ''} : t);
                    setExercise({...exercise, testCases: newTests});
-               }} />
+                }}
+             />
              {tc.id && (<AiRefineInput loading={refining} onRefine={(txt) => handleRefine('TEST', txt, tc.id)} />)}
           </div>
         ))}

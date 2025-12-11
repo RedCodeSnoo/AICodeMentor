@@ -18,7 +18,6 @@ interface Exercise {
 function ExerciseList() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [prompt, setPrompt] = useState<string>("");
-  const [difficulty, setDifficulty] = useState<string>("L1");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { currentUser, logout } = useUser();
@@ -54,11 +53,7 @@ function ExerciseList() {
       const response = await fetch('/api/exercises', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            prompt: prompt,
-            difficulty: difficulty,
-            teacherId: currentUser!.id
-        })
+        body: JSON.stringify({ prompt: prompt, teacherId: currentUser!.id })
       });
       if (response.ok) {
         const createdEx = await response.json();
@@ -71,6 +66,13 @@ function ExerciseList() {
   const handleLogout = () => {
     logout();
     navigate('/login');
+  };
+
+  const getDifficultyColor = (diff: string) => {
+    if (!diff) return 'is-light';
+    if (diff.startsWith('L')) return 'is-success is-light';
+    if (diff.startsWith('M')) return 'is-danger is-light';
+    return 'is-info is-light';
   };
 
   if (!currentUser) return <Navigate to="/login" replace />;
@@ -102,19 +104,6 @@ function ExerciseList() {
             <h2 className="title is-4">✨ Créer un nouvel exercice (IA)</h2>
             <form onSubmit={handleGenerateSubmit}>
               <div className="field has-addons">
-              {/* 3. AJOUT DU SÉLECTEUR VISUEL ICI */}
-              <div className="control">
-                <div className="select is-medium">
-                  <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                    <option value="L1">L1</option>
-                    <option value="L2">L2</option>
-                    <option value="L3">L3</option>
-                    <option value="M1">M1</option>
-                    <option value="M2">M2</option>
-                  </select>
-                </div>
-              </div>
-
                 <div className="control is-expanded">
                   <input className="input is-medium" type="text"
                     placeholder="Ex: Exercice sur les Stream en Java pour débutants..."
@@ -139,6 +128,10 @@ function ExerciseList() {
                   <header className="card-header">
                     <p className="card-header-title">
                       {ex.title}
+                      {/* Badge de difficulté */}
+                      <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>
+                        {ex.difficulty}
+                      </span>
                       {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
                     </p>
                   </header>

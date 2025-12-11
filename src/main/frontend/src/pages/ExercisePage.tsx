@@ -8,6 +8,7 @@ interface Exercise {
   title: string;
   description: string;
   functionSignature: string;
+  difficulty: string;
   concepts?: { id: number, name: string }[];
 }
 
@@ -50,14 +51,12 @@ export function ExercisePage() {
 
   const [selectedTestIndex, setSelectedTestIndex] = useState<number>(0);
 
-  // Stockage des indices IA par index de test
   const [testHints, setTestHints] = useState<{ [key: number]: string }>({});
   const [loadingHintIndex, setLoadingHintIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!exerciseId) return;
 
-    // 1. On charge l'exercice
     fetch(`/api/exercises/${exerciseId}`)
       .then(res => {
         if (!res.ok) throw new Error(`Erreur ${res.status}`);
@@ -152,17 +151,14 @@ export function ExercisePage() {
     }
   }
 
-  // Demander un indice (empêche la propagation du clic pour ne pas changer la sélection si on clique juste sur l'ampoule)
+  // Demander un indice
   async function handleAskAI(e: React.MouseEvent, index: number) {
-    e.stopPropagation(); // Important : ne pas déclencher le clic du bouton parent
+    e.stopPropagation();
 
     if (!exerciseId || !code || !submissionResult) return;
-
-    // Si on a déjà un indice, ne rien faire (ou on pourrait imaginer un refresh)
     if (testHints[index]) return;
 
     setLoadingHintIndex(index);
-    // On sélectionne quand même le test pour voir le résultat apparaître à droite
     setSelectedTestIndex(index);
 
     const test = submissionResult.results[index];
@@ -198,6 +194,14 @@ export function ExercisePage() {
     return 'is-danger';
   };
 
+  // Helper pour la couleur des badges
+  const getDifficultyColor = (diff: string) => {
+    if (!diff) return 'is-light';
+    if (diff.startsWith('L')) return 'is-success is-light';
+    if (diff.startsWith('M')) return 'is-danger is-light';
+    return 'is-info is-light';
+  };
+
   if (error) return <div className="notification is-danger m-5">{error}</div>;
   if (!exercise) return <div className="section"><p className="title">Chargement...</p></div>;
 
@@ -209,8 +213,12 @@ export function ExercisePage() {
         <div className="level mb-5">
           <div className="level-left">
             <div className="level-item">
-                <div>
-                  <h1 className="title">{exercise.title}</h1>
+                <div className="is-flex is-align-items-center">
+                  <h1 className="title mr-3">{exercise.title}</h1>
+                  {/* AJOUT DU BADGE ICI */}
+                  <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)}`}>
+                    {exercise.difficulty}
+                  </span>
                 </div>
             </div>
           </div>
@@ -231,10 +239,9 @@ export function ExercisePage() {
           ))}
         </div>
 
-        {/* --- AJOUT DE LA CONSIGNE (DESCRIPTION) --- */}
+        {/* --- CONSIGNE (DESCRIPTION) --- */}
         <div className="box has-background-white-ter mb-5">
             <h3 className="title is-5">Énoncé</h3>
-            {/* white-space: pre-wrap permet de conserver les sauts de ligne de la BDD */}
             <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
                 {exercise.description}
             </div>
@@ -287,7 +294,7 @@ export function ExercisePage() {
             {submissionResult.results && submissionResult.results.length > 0 && (
               <div className="columns is-variable is-4 mt-4">
 
-                {/* COLONNE GAUCHE : LISTE DES TESTS (CORRIGÉE VISUELLEMENT) */}
+                {/* COLONNE GAUCHE : LISTE DES TESTS */}
                 <div className="column is-one-third">
                   <h3 className="title is-6 has-text-grey mb-3">LISTE DES TESTS</h3>
 
@@ -298,7 +305,6 @@ export function ExercisePage() {
                       const isLoadingThis = loadingHintIndex === index;
                       const hasHint = !!testHints[index];
 
-                      // Couleur du bouton principal (Nom du test)
                       let buttonClass = "button is-fullwidth is-justify-content-space-between ";
                       if (res.passed) {
                         buttonClass += isSelected ? "is-success" : "is-success is-light";
@@ -309,8 +315,7 @@ export function ExercisePage() {
 
                       return (
                         <div key={index} style={{ display: 'flex', marginBottom: '0.75rem', gap: '0.5rem' }}>
-
-                            {/* 1. Gros bouton (Nom du test) */}
+                            {/* 1. Bouton Test */}
                             <button
                                 onClick={() => setSelectedTestIndex(index)}
                                 className={buttonClass}
@@ -322,16 +327,15 @@ export function ExercisePage() {
                               </span>
                             </button>
 
-                            {/* 2. Bouton Indice (CORRECTION COULEUR ICI) */}
+                            {/* 2. Bouton Indice */}
                             {!res.passed && (
                                 <button
-                                    // MODIFICATION ICI : 'is-info is-outlined' au lieu de 'is-white'
                                     className={`button ${hasHint ? 'is-warning' : 'is-info is-outlined'} ${isLoadingThis ? 'is-loading' : ''}`}
                                     onClick={(e) => handleAskAI(e, index)}
                                     title="Obtenir de l'aide sur ce test"
                                     style={{
                                       flex: '0 0 auto',
-                                      borderColor: hasHint ? '#ffe08a' : '#209cee', // Bordure bleue si pas d'indice
+                                      borderColor: hasHint ? '#ffe08a' : '#209cee',
                                       paddingLeft: '0.75em',
                                       paddingRight: '0.75em'
                                     }}
@@ -340,7 +344,7 @@ export function ExercisePage() {
                                         <i className="fas fa-lightbulb"></i>
                                     </span>
                                     <span className="is-size-7 ml-1 has-text-weight-semibold">
-                                        {hasHint ? "Voir l'indice" : "Demander un indice"}
+                                        {hasHint ? "Voir" : "Indice"}
                                     </span>
                                 </button>
                             )}
@@ -350,7 +354,7 @@ export function ExercisePage() {
                   </div>
                 </div>
 
-                {/* COLONNE DROITE : DÉTAILS + AFFICHAGE DE L'INDICE */}
+                {/* COLONNE DROITE : DÉTAILS */}
                 <div className="column">
                   <h3 className="title is-6 has-text-grey mb-3">DÉTAILS DU RÉSULTAT</h3>
 
@@ -358,10 +362,9 @@ export function ExercisePage() {
                     const test = submissionResult.results[selectedTestIndex];
                     const diff = extractExpectedActual(test.message);
                     const label = test.testCaseId ? `Test #${test.testCaseId}` : `Test #${selectedTestIndex + 1}`;
-                    const currentAiHint = testHints[selectedTestIndex]; // L'indice récupéré
+                    const currentAiHint = testHints[selectedTestIndex];
                     const isVisible = !!test.testCode;
 
-                    // Thème Dark
                     const darkBg = '#1e1e1e';
                     const darkerBg = '#252526';
                     const borderColor = '#333';
@@ -369,7 +372,6 @@ export function ExercisePage() {
                     return (
                       <div className="card" style={{ height: '100%', backgroundColor: darkBg, border: `1px solid ${borderColor}`, display: 'flex', flexDirection: 'column' }}>
 
-                        {/* EN-TÊTE */}
                         <header className="card-header" style={{ backgroundColor: darkerBg, borderBottom: `1px solid ${borderColor}` }}>
                            <div className="card-header-title is-justify-content-space-between has-text-light">
                               <span className="is-size-5">{test.testName || label}</span>
@@ -377,10 +379,7 @@ export function ExercisePage() {
                            </div>
                         </header>
 
-                        {/* CORPS */}
                         <div className="card-content p-4 has-text-light" style={{ flex: 1, overflowY: 'auto' }}>
-
-                          {/* SUCCÈS */}
                           {test.passed && (
                             <div className="mb-5 p-4" style={{ backgroundColor: '#162818', border: '1px solid #23d160', borderRadius: '4px' }}>
                                <div className="columns is-vcentered is-mobile">
@@ -390,10 +389,8 @@ export function ExercisePage() {
                             </div>
                           )}
 
-                          {/* ÉCHEC */}
                           {!test.passed && (
                             <>
-                                {/* INDICE IA (S'affiche ici si disponible) */}
                                 {currentAiHint && (
                                     <div className="notification is-warning is-light mb-5 animate__animated animate__fadeIn">
                                         <div className="media">
@@ -406,7 +403,6 @@ export function ExercisePage() {
                                     </div>
                                 )}
 
-                                {/* Message d'erreur / Diff */}
                                 {isVisible && diff ? (
                                     <div className="columns is-multiline is-mobile mb-4">
                                       <div className="column is-6">
@@ -426,14 +422,12 @@ export function ExercisePage() {
                                     <div className="notification is-danger is-light mb-4"><strong>Erreur : </strong> {test.message}</div>
                                 )}
 
-                                {/* Indice Statique (BDD) */}
                                 {test.hint && (
                                     <div className="mt-3 p-3" style={{ backgroundColor: '#3a3a2a', borderLeft: '4px solid #ffe08a', borderRadius: '2px' }}>
                                       <strong className="has-text-warning">💡 Indice : </strong> <span className="has-text-light">{test.hint}</span>
                                     </div>
                                 )}
 
-                                {/* Code Source */}
                                 {isVisible ? (
                                     <div className="mt-5">
                                       <h6 className="title is-6 mb-2 has-text-grey">Code du test</h6>
