@@ -215,7 +215,7 @@ public class LocalLLMService implements LLMService {
   private Skeleton generateSkeleton(String prompt) {
     var system = """
       You are a Java Architect. Output valid JSON.
-      Format: {"title":"...","description":"...","difficulty":"EASY","language":"JAVA","functionSignature":"...", "concepts": ["...", "..."]}
+      Format: {"title":"...","description":"...","difficulty":"L1","language":"JAVA","functionSignature":"...", "concepts": ["...", "..."]}
       Constraint: Title and Description in FRENCH. concepts is a list of strings.
       
       CRITICAL CODE CONSTRAINTS:
@@ -245,7 +245,7 @@ public class LocalLLMService implements LLMService {
     return new Skeleton(
       json.path("title").asText("Exercice"),
       json.path("description").asText(""),
-      "EASY", "JAVA", signature, concepts
+      "L1", "JAVA", signature, concepts
     );
   }
 

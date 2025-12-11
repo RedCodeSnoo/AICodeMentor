@@ -231,6 +231,15 @@ export function ExercisePage() {
           ))}
         </div>
 
+        {/* --- AJOUT DE LA CONSIGNE (DESCRIPTION) --- */}
+        <div className="box has-background-white-ter mb-5">
+            <h3 className="title is-5">Énoncé</h3>
+            {/* white-space: pre-wrap permet de conserver les sauts de ligne de la BDD */}
+            <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
+                {exercise.description}
+            </div>
+        </div>
+
         {/* Informations utilisateur */}
         {currentUser && (
           <div className="notification is-info is-light mb-4">
@@ -279,67 +288,67 @@ export function ExercisePage() {
               <div className="columns is-variable is-4 mt-4">
 
                 {/* COLONNE GAUCHE : LISTE DES TESTS (CORRIGÉE VISUELLEMENT) */}
-                                <div className="column is-one-third">
-                                  <h3 className="title is-6 has-text-grey mb-3">LISTE DES TESTS</h3>
+                <div className="column is-one-third">
+                  <h3 className="title is-6 has-text-grey mb-3">LISTE DES TESTS</h3>
 
-                                  <div>
-                                    {submissionResult.results.map((res, index) => {
-                                      const label = res.testCaseId ? `Test #${res.testCaseId}` : `Test #${index + 1}`;
-                                      const isSelected = selectedTestIndex === index;
-                                      const isLoadingThis = loadingHintIndex === index;
-                                      const hasHint = !!testHints[index];
+                  <div>
+                    {submissionResult.results.map((res, index) => {
+                      const label = res.testCaseId ? `Test #${res.testCaseId}` : `Test #${index + 1}`;
+                      const isSelected = selectedTestIndex === index;
+                      const isLoadingThis = loadingHintIndex === index;
+                      const hasHint = !!testHints[index];
 
-                                      // Couleur du bouton principal (Nom du test)
-                                      let buttonClass = "button is-fullwidth is-justify-content-space-between ";
-                                      if (res.passed) {
-                                        buttonClass += isSelected ? "is-success" : "is-success is-light";
-                                      } else {
-                                        buttonClass += isSelected ? "is-danger" : "is-danger is-light";
-                                      }
-                                      if (isSelected) buttonClass += " has-text-weight-bold";
+                      // Couleur du bouton principal (Nom du test)
+                      let buttonClass = "button is-fullwidth is-justify-content-space-between ";
+                      if (res.passed) {
+                        buttonClass += isSelected ? "is-success" : "is-success is-light";
+                      } else {
+                        buttonClass += isSelected ? "is-danger" : "is-danger is-light";
+                      }
+                      if (isSelected) buttonClass += " has-text-weight-bold";
 
-                                      return (
-                                        <div key={index} style={{ display: 'flex', marginBottom: '0.75rem', gap: '0.5rem' }}>
+                      return (
+                        <div key={index} style={{ display: 'flex', marginBottom: '0.75rem', gap: '0.5rem' }}>
 
-                                            {/* 1. Gros bouton (Nom du test) */}
-                                            <button
-                                                onClick={() => setSelectedTestIndex(index)}
-                                                className={buttonClass}
-                                                style={{ flex: 1, minWidth: 0 }}
-                                            >
-                                              <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{label}</span>
-                                              <span className="icon">
-                                                {res.passed ? <i className="fas fa-check"></i> : <i className="fas fa-times"></i>}
-                                              </span>
-                                            </button>
+                            {/* 1. Gros bouton (Nom du test) */}
+                            <button
+                                onClick={() => setSelectedTestIndex(index)}
+                                className={buttonClass}
+                                style={{ flex: 1, minWidth: 0 }}
+                            >
+                              <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{label}</span>
+                              <span className="icon">
+                                {res.passed ? <i className="fas fa-check"></i> : <i className="fas fa-times"></i>}
+                              </span>
+                            </button>
 
-                                            {/* 2. Bouton Indice (CORRECTION COULEUR ICI) */}
-                                            {!res.passed && (
-                                                <button
-                                                    // MODIFICATION ICI : 'is-info is-outlined' au lieu de 'is-white'
-                                                    className={`button ${hasHint ? 'is-warning' : 'is-info is-outlined'} ${isLoadingThis ? 'is-loading' : ''}`}
-                                                    onClick={(e) => handleAskAI(e, index)}
-                                                    title="Obtenir de l'aide sur ce test"
-                                                    style={{
-                                                      flex: '0 0 auto',
-                                                      borderColor: hasHint ? '#ffe08a' : '#209cee', // Bordure bleue si pas d'indice
-                                                      paddingLeft: '0.75em',
-                                                      paddingRight: '0.75em'
-                                                    }}
-                                                >
-                                                    <span className="icon is-small">
-                                                        <i className="fas fa-lightbulb"></i>
-                                                    </span>
-                                                    <span className="is-size-7 ml-1 has-text-weight-semibold">
-                                                        {hasHint ? "Voir l'indice" : "Demander un indice"}
-                                                    </span>
-                                                </button>
-                                            )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
+                            {/* 2. Bouton Indice (CORRECTION COULEUR ICI) */}
+                            {!res.passed && (
+                                <button
+                                    // MODIFICATION ICI : 'is-info is-outlined' au lieu de 'is-white'
+                                    className={`button ${hasHint ? 'is-warning' : 'is-info is-outlined'} ${isLoadingThis ? 'is-loading' : ''}`}
+                                    onClick={(e) => handleAskAI(e, index)}
+                                    title="Obtenir de l'aide sur ce test"
+                                    style={{
+                                      flex: '0 0 auto',
+                                      borderColor: hasHint ? '#ffe08a' : '#209cee', // Bordure bleue si pas d'indice
+                                      paddingLeft: '0.75em',
+                                      paddingRight: '0.75em'
+                                    }}
+                                >
+                                    <span className="icon is-small">
+                                        <i className="fas fa-lightbulb"></i>
+                                    </span>
+                                    <span className="is-size-7 ml-1 has-text-weight-semibold">
+                                        {hasHint ? "Voir l'indice" : "Demander un indice"}
+                                    </span>
+                                </button>
+                            )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* COLONNE DROITE : DÉTAILS + AFFICHAGE DE L'INDICE */}
                 <div className="column">
