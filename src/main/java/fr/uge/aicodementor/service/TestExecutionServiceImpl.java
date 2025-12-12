@@ -12,6 +12,7 @@ import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -37,7 +38,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 
-      // 1. Assemblage
       var sb = new StringBuilder();
       var imports = new ArrayList<String>();
       var studentBody = new StringBuilder();
@@ -46,21 +46,18 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
       sb.append("package fr.uge.aicodementor.dynamic;\n\n");
 
-      // --- Packages Utilitaires Standards ---
-      sb.append("import java.util.*;\n");              // List, Map, Set, Arrays, Optional...
-      sb.append("import java.util.stream.*;\n");       // Stream, Collectors, IntStream...
-      sb.append("import java.util.function.*;\n");     // Function, Predicate, Supplier...
-      sb.append("import java.util.regex.*;\n");        // Pattern, Matcher (utile pour les exos String)
-      sb.append("import java.math.*;\n");              // BigInteger, BigDecimal (utile pour les exos Maths)
-      sb.append("import java.lang.reflect.*;\n");      // Array (utile pour les Tableaux génériques)
+      sb.append("import java.util.*;\n");
+      sb.append("import java.util.stream.*;\n");
+      sb.append("import java.util.function.*;\n");
+      sb.append("import java.util.regex.*;\n");
+      sb.append("import java.math.*;\n");
+      sb.append("import java.lang.reflect.*;\n");
 
-      // --- Imports Statiques "Confort" (Plus besoin de préfixer) ---
-      sb.append("import static java.lang.Math.*;\n");          // abs, min, max, pow, sqrt...
-      sb.append("import static java.util.Objects.*;\n");       // requireNonNull, checkIndex, isNull...
-      sb.append("import static java.util.Arrays.*;\n");        // asList, sort...
-      sb.append("import static java.util.Collections.*;\n");   // emptyList, reverse, shuffle...
+      sb.append("import static java.lang.Math.*;\n");
+      sb.append("import static java.util.Objects.*;\n");
+      sb.append("import static java.util.Arrays.*;\n");
+      sb.append("import static java.util.Collections.*;\n");
 
-      // --- JUnit (Tests) ---
       sb.append("import org.junit.jupiter.api.*;\n");
       sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
 
@@ -80,10 +77,8 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
       var fullSource = sb.toString();
 
-      // 2. Compilation
       var compiledClass = JavaDynamicCompiler.compile(className, fullSource, lineOffset);
 
-      // 3. Exécution
       return runJUnitTests(compiledClass, tests);
 
     } catch (JavaDynamicCompiler.CompilationException e) {
@@ -112,8 +107,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     var listener = new TestExecutionListener() {
       @Override
       public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
-        Objects.requireNonNull(testIdentifier);
-        Objects.requireNonNull(testExecutionResult);
         if (testIdentifier.isTest()) {
           var methodName = testIdentifier.getDisplayName().replace("()", "");
 
@@ -156,6 +149,15 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     launcher.execute(LauncherDiscoveryRequestBuilder.request()
       .selectors(DiscoverySelectors.selectClass(testClass))
       .build());
+
+    detailedResults.sort(Comparator.comparingInt(res -> {
+      for (int i = 0; i < dbTestCases.size(); i++) {
+        if (dbTestCases.get(i).getJunitCode().contains(res.testName())) {
+          return i;
+        }
+      }
+      return Integer.MAX_VALUE;
+    }));
 
     var globalSuccess = !detailedResults.isEmpty() &&
       detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);

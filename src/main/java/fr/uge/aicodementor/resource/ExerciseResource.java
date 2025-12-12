@@ -66,6 +66,7 @@ public class ExerciseResource {
   public Response verifySolution(@PathParam("id") Long id, @RequestBody VerifyRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
+
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercice introuvable avec l'ID: " + id));
 
@@ -96,6 +97,7 @@ public class ExerciseResource {
 
     return llmService.generateHint(
       exercise.getDescription(),
+      exercise.getSolutionCode(),
       request.studentCode(),
       request.failingTestCode(),
       request.errorMessage()

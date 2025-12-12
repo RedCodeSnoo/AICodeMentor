@@ -155,22 +155,39 @@ public class LocalLLMService implements LLMService {
   }
 
   @Override
-  public String generateHint(String description, String studentCode, String failingTest, String error) {
-    Objects.requireNonNull(description); Objects.requireNonNull(studentCode); Objects.requireNonNull(failingTest); Objects.requireNonNull(error);
+  public String generateHint(String description, String solutionCode, String studentCode, String failingTest, String error) {
+    Objects.requireNonNull(description); Objects.requireNonNull(solutionCode); Objects.requireNonNull(studentCode); Objects.requireNonNull(failingTest); Objects.requireNonNull(error);
+
     var systemPrompt = """
-              You are a concise pedagogical tutor.
-              Your role is to provide A SINGLE textual hint to help a stuck student.
-              STRICT OUTPUT RULES:
-              1. LANGUAGE: The output MUST be in FRENCH.
-              2. NO CODE: Do NOT write any Java code or ``` blocks.
-              3. LENGTH: Maximum 2 short sentences.
-              4. NO FILLER: Start directly with the hint.
+              Tu es un assistant pédagogique expert en Java.
+              Ta mission est d'aider un étudiant bloqué en lui donnant un INDICE SUBTIL.
+              
+              RÈGLES STRICTES :
+              1. Compare le code de l'étudiant avec la solution de référence (cachée).
+              2. Identifie la logique manquante ou l'erreur conceptuelle.
+              3. Donne un indice court (1 phrase max) en FRANÇAIS.
+              4. NE DONNE JAMAIS LA RÉPONSE DIRECTEMENT ni de code.
+              5. Sois encourageant mais précis.
               """;
-    var userPrompt = String.format(
-      "CONTEXTE :\n%s\n\nCODE ÉTUDIANT :\n%s\n\nERREUR :\n%s\n\nCODE DU TEST :\n%s",
-      description, studentCode, error, failingTest
-    );
-    return cleanConversationalFiller(queryRawText(systemPrompt, userPrompt, 128, 0.7f));
+
+    var userPrompt = String.format("""
+      CONTEXTE DE L'EXERCICE :
+      %s
+      
+      SOLUTION DE RÉFÉRENCE (OFFICIELLE) :
+      %s
+      
+      CODE DE L'ÉTUDIANT (AVEC ERREUR) :
+      %s
+      
+      TEST QUI ÉCHOUE :
+      %s
+      
+      MESSAGE D'ERREUR :
+      %s
+      """, description, solutionCode, studentCode, failingTest, error);
+
+    return cleanConversationalFiller(queryRawText(systemPrompt, userPrompt, 256, 0.7f));
   }
 
   @Override
@@ -279,7 +296,6 @@ public class LocalLLMService implements LLMService {
   private List<TestCaseDTO> generateTests(Skeleton skel, int nbTests) {
     LOGGER.info("   -> Thread Tests (" + nbTests + ")");
     var methodName = extractMethodName(skel.functionSignature());
-
     var prompt = IMPLICIT_IMPORTS_CONTEXT + String.format("""
       \nRole: QA Engineer.
       Task: Write %d distinct JUnit 5 test methods for method '%s'.
@@ -291,7 +307,6 @@ public class LocalLLMService implements LLMService {
       4. Method signature MUST be: public void testName() throws Exception.
       5. Use assertEquals(expected, actual).
       """, nbTests, methodName, nbTests, methodName, methodName);
-
     var raw = queryRawText(prompt, "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description(), 4096, 0.5f);
     var code = cleanClassWrapper(extractJavaCode(raw));
 
@@ -420,15 +435,6 @@ public class LocalLLMService implements LLMService {
         throw new RuntimeException(ex2);
       }
     }
-  }
-
-  private int findMatchingCloseBrace(String text, int start) {
-    var depth = 0;
-    for (var i = start; i < text.length(); i++) {
-      if (text.charAt(i) == '{') depth++;
-      else if (text.charAt(i) == '}') { depth--; if (depth == 0) return i; }
-    }
-    return -1;
   }
 
   private record Skeleton(String title, String description, String difficulty, String language, String functionSignature, List<String> concepts) {}
