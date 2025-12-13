@@ -1,9 +1,13 @@
 import React, { createContext, useState, useContext } from 'react';
 
+// Mise à jour de l'interface pour correspondre au DTO du backend
 interface User {
   id: number;
   email: string;
+  firstName: string; // J'ajoute aussi prénom/nom tant qu'à faire, c'est dans le DTO
+  lastName: string;
   role: 'TEACHER' | 'STUDENT';
+  createdAt: string; // <-- Le champ important pour l'affichage de la date
 }
 
 interface UserContextType {

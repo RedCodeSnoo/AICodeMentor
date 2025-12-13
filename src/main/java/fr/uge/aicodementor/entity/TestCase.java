@@ -1,62 +1,46 @@
 package fr.uge.aicodementor.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
 @Entity
 @Table(name = "test_cases")
-public final class TestCase {
+public class TestCase {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private final Long id;
+  @SuppressWarnings("unused") // Justification: Champ géré par JPA
+  private Long id;
 
   @Column(name = "junit_code", columnDefinition = "CLOB", nullable = false)
   private String junitCode;
 
   @Column(name = "order_index", nullable = false)
-  private final int orderIndex;
+  private int orderIndex;
 
   private boolean visible;
 
-  @JsonIgnore
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
   private Exercise exercise;
 
-  @JsonIgnore
+  // Justification: Hibernate injecte sa propre implémentation de List, ce champ ne doit pas être final
+  @SuppressWarnings("FieldMayBeFinal")
   @OneToMany(mappedBy = "testCase", cascade = CascadeType.REMOVE, orphanRemoval = true)
-  private final List<AnswerResult> answerResults = new ArrayList<>();
+  private List<AnswerResult> answerResults = new ArrayList<>();
 
   public TestCase() {
-    this.id = null;
-    this.junitCode = null;
-    this.orderIndex = 0;
-    this.visible = false;
-    this.exercise = null;
-    super();
   }
 
-  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
+
   public TestCase(String junitCode, int orderIndex, boolean visible, Exercise exercise) {
-    this.id = null;
     this.junitCode = Objects.requireNonNull(junitCode);
     this.orderIndex = orderIndex;
     this.visible = visible;
     this.exercise = Objects.requireNonNull(exercise);
-    super();
-  }
-
-  public void setJunitCode(String junitCode) {
-    Objects.requireNonNull(junitCode);
-    this.junitCode = junitCode;
-  }
-  public void setVisible(boolean visible) {
-    this.visible = visible;
   }
 
   public Long getId() { return id; }
@@ -64,10 +48,17 @@ public final class TestCase {
   public int getOrderIndex() { return orderIndex; }
   public boolean isVisible() { return visible; }
 
-  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA")
+
   public Exercise getExercise() { return exercise; }
 
+
+
+  public void internalAddAnswerResult(AnswerResult result) {
+    Objects.requireNonNull(result);
+    this.answerResults.add(result);
+  }
+
   public List<AnswerResult> getAnswerResults() {
-    return new ArrayList<>(answerResults);
+    return Collections.unmodifiableList(answerResults);
   }
 }

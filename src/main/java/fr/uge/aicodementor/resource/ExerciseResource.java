@@ -2,6 +2,7 @@ package fr.uge.aicodementor.resource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.CreateExercisePromptDTO;
+import fr.uge.aicodementor.dto.ExerciseResponseDTO;
 import fr.uge.aicodementor.dto.HintRequestDTO;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
 import fr.uge.aicodementor.dto.RefineRequestDTO;
@@ -127,7 +128,7 @@ public class ExerciseResource {
     for (var tc : result.testCases()) {
       testCaseRepository.save(new TestCase(tc.junitCode(), order++, tc.visible(), saved));
     }
-    return Response.status(Response.Status.CREATED).entity(saved).build();
+    return Response.status(Response.Status.CREATED).entity(ExerciseResponseDTO.fromEntity(saved)).build();
   }
 
   @POST
@@ -142,20 +143,14 @@ public class ExerciseResource {
       switch (dto.targetType()) {
         case "TITLE" -> {
           result = llmService.refineTitle(ex.getTitle(), dto.instruction());
-//          ex.updateContent(result, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-//          exerciseRepository.save(ex);
           updateExerciseTitle(id, result);
         }
         case "DESCRIPTION" -> {
           result = llmService.refineDescription(ex.getDescription(), dto.instruction());
-//          ex.updateContent(ex.getTitle(), result, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-//          exerciseRepository.save(ex);
           updateExerciseDescription(id, result);
         }
         case "SIGNATURE" -> {
           result = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
-//          ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), result, ex.getSolutionCode());
-//          exerciseRepository.save(ex);
           updateExerciseSignature(id, result);
         }
         case "SOLUTION" -> {
@@ -223,20 +218,26 @@ public class ExerciseResource {
 
   @GET
   public Response getAllExercises() {
-    return Response.ok(exerciseRepository.findAll()).build();
+    var dtos = exerciseRepository.findAll().stream()
+      .map(ExerciseResponseDTO::fromEntity)
+      .collect(Collectors.toList());
+    return Response.ok(dtos).build();
   }
 
   @GET @Path("/{id}")
   public Response getById(@PathParam("id") Long id) {
-    return exerciseRepository.findById(id).map(e -> Response.ok(e).build()).orElse(Response.status(404).build());
+    return exerciseRepository.findById(id)
+      .map(ExerciseResponseDTO::fromEntity)
+      .map(dto -> Response.ok(dto).build())
+      .orElse(Response.status(404).build());
   }
 
   @GET @Path("/teacher/{teacherId}")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
-    var exercises = exerciseRepository.findAll().stream()
-      .filter(ex -> ex.getCreatedBy() != null && java.util.Objects.equals(ex.getCreatedBy().getId(), teacherId))
+    var dtos = exerciseRepository.findByTeacherId(teacherId).stream()
+      .map(ExerciseResponseDTO::fromEntity)
       .collect(Collectors.toList());
-    return Response.ok(exercises).build();
+    return Response.ok(dtos).build();
   }
 
   @PUT @Path("/{id}") @Transactional
@@ -255,7 +256,7 @@ public class ExerciseResource {
     for (var tcDto : dto.testCases()) {
       testCaseRepository.save(new TestCase(tcDto.junitCode(), order++, tcDto.visible(), exercise));
     }
-    return Response.ok(exercise).build();
+    return Response.ok(ExerciseResponseDTO.fromEntity(exercise)).build();
   }
 
   @DELETE @Path("/{id}") @Transactional

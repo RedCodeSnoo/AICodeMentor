@@ -1,7 +1,5 @@
 package fr.uge.aicodementor.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -11,13 +9,14 @@ import java.util.Objects;
 
 @Entity
 @Table(name = "exercises")
-public final class Exercise {
+public class Exercise {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private final Long id;
+  @SuppressWarnings("unused") // Justification: Champ géré automatiquement par JPA/Hibernate
+  private Long id;
 
-  @Column(nullable = false, length = 255)
+  @Column(nullable = false)
   private String title;
 
   @Column(columnDefinition = "CLOB")
@@ -37,46 +36,46 @@ public final class Exercise {
   @Column(name = "solution_code", columnDefinition = "CLOB")
   private String solutionCode;
 
+  // Justification: Hibernate doit pouvoir hydrater ce champ via réflexion
+  @SuppressWarnings("FieldMayBeFinal")
   @Column(name = "created_at")
-  private final LocalDateTime createdAt;
+  private LocalDateTime createdAt;
 
   @Column(name = "updated_at")
   private LocalDateTime updatedAt;
 
   private boolean published;
 
-  @ManyToOne(fetch = FetchType.EAGER)
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "created_by", nullable = false)
-  private final User createdBy;
+  private User createdBy;
 
-  @JsonIgnore
+  // Justification: Hibernate injecte sa propre implémentation de List
+  @SuppressWarnings("FieldMayBeFinal")
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
-  private final List<TestCase> testCases = new ArrayList<>();
+  private List<TestCase> testCases = new ArrayList<>();
 
-  @JsonIgnore
+  // Justification: Hibernate injecte sa propre implémentation de List
+  @SuppressWarnings("FieldMayBeFinal")
   @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
-  private final List<Answer> answers = new ArrayList<>();
+  private List<Answer> answers = new ArrayList<>();
 
-  @ManyToMany(fetch = FetchType.EAGER)
+  // Justification: Hibernate injecte sa propre implémentation de List.
+  @SuppressWarnings("FieldMayBeFinal")
+  @ManyToMany(fetch = FetchType.LAZY)
   @JoinTable(
     name = "exercise_concepts",
     joinColumns = @JoinColumn(name = "exercise_id"),
     inverseJoinColumns = @JoinColumn(name = "concept_id")
   )
-  private final List<Concept> concepts = new ArrayList<>();
+  private List<Concept> concepts = new ArrayList<>();
 
   public Exercise() {
-    this.id = null;
     this.createdAt = LocalDateTime.now();
-    this.createdBy = null;
-    this.language = null;
-    super();
   }
 
-  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Entité JPA")
   public Exercise(String title, String description, Difficulty difficulty, Language language,
                   String functionSignature, String solutionCode, User createdBy) {
-    this.id = null;
     this.title = Objects.requireNonNull(title);
     this.description = Objects.requireNonNull(description);
     this.difficulty = Objects.requireNonNull(difficulty);
@@ -86,7 +85,6 @@ public final class Exercise {
     this.createdBy = Objects.requireNonNull(createdBy);
     this.createdAt = LocalDateTime.now();
     this.published = false;
-    super();
   }
 
   public void updateContent(String title, String description, Difficulty difficulty,
@@ -99,8 +97,16 @@ public final class Exercise {
     this.solutionCode = Objects.requireNonNull(solutionCode);
   }
 
-  public void clearTestCases() {
-    this.testCases.clear();
+  public void setPublished(boolean published) { this.published = published; }
+
+  public void clearTestCases() { this.testCases.clear(); }
+  public void clearConcepts() { this.concepts.clear(); }
+
+  public void addConcept(Concept concept) {
+    Objects.requireNonNull(concept);
+    if (!this.concepts.contains(concept)) {
+      this.concepts.add(concept);
+    }
   }
 
   public Long getId() { return id; }
@@ -114,30 +120,13 @@ public final class Exercise {
   public LocalDateTime getUpdatedAt() { return updatedAt; }
   public boolean isPublished() { return published; }
 
-  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA")
-  public User getCreatedBy() { return createdBy; }
-
   public List<TestCase> getTestCases() { return Collections.unmodifiableList(testCases); }
-  public List<Answer> getAnswers() { return Collections.unmodifiableList(answers); }
   public List<Concept> getConcepts() { return Collections.unmodifiableList(concepts); }
 
+  public User getCreatedBy() { return createdBy; }
+
+  // Justification: Méthode appelée automatiquement par JPA via @PreUpdate
+  @SuppressWarnings("unused")
   @PreUpdate
-  private void onUpdate() {
-    this.updatedAt = LocalDateTime.now();
-  }
-
-  public void addConcept(Concept concept) {
-    Objects.requireNonNull(concept);
-    if (!this.concepts.contains(concept)) {
-      this.concepts.add(concept);
-    }
-  }
-
-  public void clearConcepts() {
-    this.concepts.clear();
-  }
-
-  public void setPublished(boolean published) {
-    this.published = published;
-  }
+  private void onUpdate() { this.updatedAt = LocalDateTime.now(); }
 }

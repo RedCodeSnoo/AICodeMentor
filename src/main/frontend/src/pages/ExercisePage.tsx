@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useUser } from '../context/UserContext';
 
+// On met à jour l'interface pour matcher le DTO du Backend
 interface Exercise {
   id: number;
   title: string;
@@ -10,6 +11,8 @@ interface Exercise {
   functionSignature: string;
   difficulty: string;
   concepts?: { id: number, name: string }[];
+  createdAt: string;  // Nouveau champ
+  updatedAt?: string; // Nouveau champ (optionnel)
 }
 
 interface TestResult {
@@ -65,24 +68,21 @@ export function ExercisePage() {
       .then((data: Exercise) => {
         setExercise(data);
 
-        // 2. Si l'utilisateur est connecté, on cherche sa dernière réponse
+        // Si l'utilisateur est connecté, on cherche sa dernière réponse pour reprendre là où il s'est arrêté
         if (currentUser) {
             fetch(`/api/answers/last/user/${currentUser.id}/exercise/${exerciseId}`)
                 .then(res => {
                     if (res.ok) return res.json();
-                    return null; // Pas de réponse trouvée (404)
+                    return null;
                 })
                 .then(answer => {
                     if (answer && answer.code) {
-                        // On a trouvé une ancienne réponse -> on la remet
                         setCode(answer.code);
                     } else {
-                        // Pas de réponse -> on met le squelette par défaut
                         setCode(data.functionSignature);
                     }
                 })
                 .catch(() => {
-                    // En cas d'erreur technique, on met le squelette par défaut
                     setCode(data.functionSignature);
                 });
         } else {
@@ -134,6 +134,7 @@ export function ExercisePage() {
       setSubmissionResult(result);
 
       if (result.results && result.results.length > 0) {
+        // Sélectionner automatiquement le premier test échoué
         const firstFailedIndex = result.results.findIndex(r => !r.passed);
         setSelectedTestIndex(firstFailedIndex >= 0 ? firstFailedIndex : 0);
       }
@@ -151,7 +152,6 @@ export function ExercisePage() {
     }
   }
 
-  // Demander un indice
   async function handleAskAI(e: React.MouseEvent, index: number) {
     e.stopPropagation();
 
@@ -194,7 +194,6 @@ export function ExercisePage() {
     return 'is-danger';
   };
 
-  // Helper pour la couleur des badges
   const getDifficultyColor = (diff: string) => {
     if (!diff) return 'is-light';
     if (diff.startsWith('L')) return 'is-success is-light';
@@ -213,12 +212,23 @@ export function ExercisePage() {
         <div className="level mb-5">
           <div className="level-left">
             <div className="level-item">
-                <div className="is-flex is-align-items-center">
-                  <h1 className="title mr-3">{exercise.title}</h1>
-                  {/* AJOUT DU BADGE ICI */}
-                  <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)}`}>
-                    {exercise.difficulty}
-                  </span>
+                <div>
+                    <div className="is-flex is-align-items-center mb-1">
+                      <h1 className="title mr-3 mb-0">{exercise.title}</h1>
+                      <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)}`}>
+                        {exercise.difficulty}
+                      </span>
+                    </div>
+                    {/* --- AFFICHAGE DES DATES --- */}
+                    <p className="is-size-7 has-text-grey">
+                        Créé le {new Date(exercise.createdAt).toLocaleDateString('fr-FR')}
+                        {exercise.updatedAt && exercise.updatedAt !== exercise.createdAt && (
+                            <span className="ml-3">
+                                <i className="fas fa-pen mr-1"></i>
+                                (Mis à jour le {new Date(exercise.updatedAt).toLocaleDateString('fr-FR')})
+                            </span>
+                        )}
+                    </p>
                 </div>
             </div>
           </div>
@@ -239,7 +249,7 @@ export function ExercisePage() {
           ))}
         </div>
 
-        {/* --- CONSIGNE (DESCRIPTION) --- */}
+        {/* Énoncé */}
         <div className="box has-background-white-ter mb-5">
             <h3 className="title is-5">Énoncé</h3>
             <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
@@ -247,7 +257,6 @@ export function ExercisePage() {
             </div>
         </div>
 
-        {/* Informations utilisateur */}
         {currentUser && (
           <div className="notification is-info is-light mb-4">
             <strong>Connecté en tant que :</strong> {currentUser.email}
@@ -257,7 +266,7 @@ export function ExercisePage() {
           </div>
         )}
 
-        {/* Éditeur */}
+        {/* Éditeur de code */}
         <h2 className="subtitle is-4">Votre Solution</h2>
         <div className="box p-0 mb-5" style={{ border: '1px solid #dbdbdb' }}>
           <Editor
@@ -266,7 +275,7 @@ export function ExercisePage() {
             theme="vs-dark"
             value={code}
             onChange={handleEditorChange}
-            options={{ minimap: { enabled: false }, tabSize: 2, insertSpaces: true, detectIndentation: false, }}
+            options={{ minimap: { enabled: false }, tabSize: 2, insertSpaces: true, detectIndentation: false }}
           />
         </div>
 
@@ -290,7 +299,7 @@ export function ExercisePage() {
               {submissionResult.feedback && <p className="mt-2" style={{fontFamily: 'monospace'}}>{submissionResult.feedback}</p>}
             </div>
 
-            {/* Interface Master-Detail */}
+            {/* Interface Master-Detail des résultats */}
             {submissionResult.results && submissionResult.results.length > 0 && (
               <div className="columns is-variable is-4 mt-4">
 
@@ -315,7 +324,6 @@ export function ExercisePage() {
 
                       return (
                         <div key={index} style={{ display: 'flex', marginBottom: '0.75rem', gap: '0.5rem' }}>
-                            {/* 1. Bouton Test */}
                             <button
                                 onClick={() => setSelectedTestIndex(index)}
                                 className={buttonClass}
@@ -327,7 +335,7 @@ export function ExercisePage() {
                               </span>
                             </button>
 
-                            {/* 2. Bouton Indice */}
+                            {/* Bouton pour demander un indice */}
                             {!res.passed && (
                                 <button
                                     className={`button ${hasHint ? 'is-warning' : 'is-info is-outlined'} ${isLoadingThis ? 'is-loading' : ''}`}
@@ -354,7 +362,7 @@ export function ExercisePage() {
                   </div>
                 </div>
 
-                {/* COLONNE DROITE : DÉTAILS */}
+                {/* COLONNE DROITE : DÉTAILS DU TEST SÉLECTIONNÉ */}
                 <div className="column">
                   <h3 className="title is-6 has-text-grey mb-3">DÉTAILS DU RÉSULTAT</h3>
 

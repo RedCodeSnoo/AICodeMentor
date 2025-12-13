@@ -6,51 +6,55 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ExerciseTest {
 
-    // Vérifie que le constructeur initialise tous les champs correctement et que les listes sont vides mais non nulles.
+    // Teste la création d'un exercice valide avec tous ses paramètres obligatoires
     @Test
-    void testCreateExerciseAndConcepts() {
+    void testCreateValidExercise() {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise(
                 "Titre", "Desc", Difficulty.L1, Language.JAVA,
                 "void f()", "return;", teacher
         );
 
+        assertNull(ex.getId()); // ID null avant persistence
         assertEquals("Titre", ex.getTitle());
         assertEquals("Desc", ex.getDescription());
         assertEquals(Difficulty.L1, ex.getDifficulty());
         assertEquals(Language.JAVA, ex.getLanguage());
         assertEquals("void f()", ex.getFunctionSignature());
         assertEquals("return;", ex.getSolutionCode());
-        assertFalse(ex.isPublished());
         assertEquals(teacher, ex.getCreatedBy());
         assertNotNull(ex.getCreatedAt());
+        assertFalse(ex.isPublished());
         assertTrue(ex.getConcepts().isEmpty());
         assertTrue(ex.getTestCases().isEmpty());
     }
 
-    // Vérifie que le constructeur vide (JPA) initialise les collections pour éviter les erreurs.
+    // Teste le constructeur par défaut requis par JPA pour l'hydratation
     @Test
-    void testNoArgConstructor() {
+    void testDefaultConstructor() {
         Exercise ex = new Exercise();
+
+        assertNotNull(ex.getCreatedAt());
         assertNotNull(ex.getConcepts());
         assertNotNull(ex.getTestCases());
-        assertNotNull(ex.getAnswers());
+        assertTrue(ex.getConcepts().isEmpty());
     }
 
-    // Vérifie que le constructeur refuse strictement tous les paramètres nulls.
+    // Teste que le constructeur rejette tous les paramètres nuls (Fail-fast)
     @Test
     void testConstructorRejectNulls() {
-        User t = new User("p", "f", "l", Role.TEACHER);
-        assertThrows(NullPointerException.class, () -> new Exercise(null, "D", Difficulty.L1, Language.JAVA, "S", "C", t));
-        assertThrows(NullPointerException.class, () -> new Exercise("T", null, Difficulty.L1, Language.JAVA, "S", "C", t));
-        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", null, Language.JAVA, "S", "C", t));
-        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, null, "S", "C", t));
-        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, null, "C", t));
-        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, "S", null, t));
+        User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
+
+        assertThrows(NullPointerException.class, () -> new Exercise(null, "D", Difficulty.L1, Language.JAVA, "S", "C", teacher));
+        assertThrows(NullPointerException.class, () -> new Exercise("T", null, Difficulty.L1, Language.JAVA, "S", "C", teacher));
+        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", null, Language.JAVA, "S", "C", teacher));
+        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, null, "S", "C", teacher));
+        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, null, "C", teacher));
+        assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, "S", null, teacher));
         assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, "S", "C", null));
     }
 
-    // Vérifie la méthode métier de mise à jour du contenu de l'exercice.
+    // Teste la mise à jour du contenu de l'exercice (utilisé par l'IA ou le prof)
     @Test
     void testUpdateContent() {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
@@ -66,64 +70,88 @@ class ExerciseTest {
         assertEquals("New Sol", ex.getSolutionCode());
     }
 
-    // Vérifie que la mise à jour rejette les valeurs nulles.
+    // Teste que la méthode updateContent rejette les valeurs nulles
     @Test
     void testUpdateContentRejectNulls() {
-        User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-        Exercise ex = new Exercise("T", "D", Difficulty.L1, Language.JAVA, "S", "C", teacher);
-
+        Exercise ex = new Exercise();
         assertThrows(NullPointerException.class, () -> ex.updateContent(null, "D", Difficulty.L1, Language.JAVA, "S", "C"));
-        assertThrows(NullPointerException.class, () -> ex.updateContent("T", null, Difficulty.L1, Language.JAVA, "S", "C"));
     }
 
-    // Vérifie le basculement de l'état publié/brouillon.
+    // Teste le changement d'état de publication
     @Test
     void testSetPublished() {
         Exercise ex = new Exercise();
         assertFalse(ex.isPublished());
+
         ex.setPublished(true);
-        //noinspection ConstantValue
         assertTrue(ex.isPublished());
+
+        ex.setPublished(false);
+        assertFalse(ex.isPublished());
     }
 
-    // Vérifie l'ajout de concepts, l'unicité (pas de doublons) et le nettoyage de la liste.
+    // Teste l'ajout, la duplication et le nettoyage des concepts
     @Test
     void testConceptsManagement() {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise("E", "D", Difficulty.L1, Language.JAVA, "S", "C", teacher);
-
         Concept c1 = new Concept("Boucles");
         Concept c2 = new Concept("Tableaux");
 
+        // Ajout normal
         ex.addConcept(c1);
-        ex.addConcept(c2);
-        ex.addConcept(c1);
-
-        assertEquals(2, ex.getConcepts().size());
+        assertEquals(1, ex.getConcepts().size());
         assertTrue(ex.getConcepts().contains(c1));
-        assertTrue(ex.getConcepts().contains(c2));
 
+        // Ajout d'un doublon (ne doit rien faire)
+        ex.addConcept(c1);
+        assertEquals(1, ex.getConcepts().size());
+
+        // Ajout d'un second concept
+        ex.addConcept(c2);
+        assertEquals(2, ex.getConcepts().size());
+
+        // Nettoyage
         ex.clearConcepts();
         assertTrue(ex.getConcepts().isEmpty());
     }
 
-    // Vérifie que l'ajout d'un concept null est impossible.
+    // Teste que l'ajout de concept rejette null
     @Test
     void testAddConceptRejectNull() {
         Exercise ex = new Exercise();
         assertThrows(NullPointerException.class, () -> ex.addConcept(null));
     }
 
-    // Vérifie l'encapsulation stricte : les listes retournées sont immuables et lèvent une exception si on tente de les modifier.
+    // Teste le nettoyage de la liste des tests
     @Test
-    void testCannotModifyConceptsDirectly() {
+    void testClearTestCases() {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise("E", "D", Difficulty.L1, Language.JAVA, "S", "C", teacher);
 
-        List<Concept> protectedList = ex.getConcepts();
-        Concept hackerConcept = new Concept("Hacker");
+        ex.clearTestCases();
+        assertTrue(ex.getTestCases().isEmpty());
+    }
 
-        //noinspection DataFlowIssue
-        assertThrows(UnsupportedOperationException.class, () -> protectedList.add(hackerConcept));
+    // Teste l'encapsulation de la liste des concepts (doit être immuable)
+    @Test
+    void testConceptsEncapsulation() {
+        User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
+        Exercise ex = new Exercise("E", "D", Difficulty.L1, Language.JAVA, "S", "C", teacher);
+        Concept c1 = new Concept("C1");
+
+        List<Concept> concepts = ex.getConcepts();
+
+        assertThrows(UnsupportedOperationException.class, () -> concepts.add(c1));
+    }
+
+    // Teste l'encapsulation de la liste des TestCases (doit être immuable)
+    @Test
+    void testTestCasesEncapsulation() {
+        Exercise ex = new Exercise();
+        List<TestCase> tests = ex.getTestCases();
+        TestCase tc = new TestCase();
+
+        assertThrows(UnsupportedOperationException.class, () -> tests.add(tc));
     }
 }

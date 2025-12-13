@@ -2,10 +2,14 @@ import { useState, useEffect } from 'react';
 import { useUser } from '../context/UserContext';
 import { Navigate, Link } from 'react-router-dom';
 
+// Mise à jour de l'interface locale pour qu'elle matche celle du UserContext (et du DTO backend)
 interface User {
   id: number;
   email: string;
+  firstName: string;
+  lastName: string;
   role: 'TEACHER' | 'STUDENT';
+  createdAt: string;
 }
 
 export function LoginPage() {
@@ -73,7 +77,10 @@ export function LoginPage() {
                       <i className={`fas ${user.role === 'TEACHER' ? 'fa-chalkboard-teacher' : 'fa-user-graduate'}`}></i>
                     </span>
                     <span>
-                      <strong>{user.email}</strong>
+                      {/* Affichage amélioré avec Prénom Nom */}
+                      <strong>{user.firstName} {user.lastName}</strong>
+                      <span className="is-size-7 ml-2 has-text-grey">({user.email})</span>
+
                       <span className={`tag ml-2 ${user.role === 'TEACHER' ? 'is-info' : 'is-success'}`}>
                         {user.role === 'TEACHER' ? 'Enseignant' : 'Étudiant'}
                       </span>

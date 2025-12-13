@@ -1,7 +1,6 @@
 package fr.uge.aicodementor.repository;
 
 import fr.uge.aicodementor.entity.Exercise;
-import fr.uge.aicodementor.entity.User;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -34,13 +33,43 @@ public class ExerciseRepository {
 
   public Optional<Exercise> findById(Long id) {
     Objects.requireNonNull(id);
-    var ex = em.find(Exercise.class, id);
-    return Optional.ofNullable(ex);
+    try {
+      return Optional.of(em.createQuery("""
+          SELECT e
+          FROM Exercise e
+          LEFT JOIN FETCH e.concepts
+          LEFT JOIN FETCH e.createdBy
+          WHERE e.id = :id
+          """, Exercise.class)
+        .setParameter("id", id)
+        .getSingleResult());
+    } catch (jakarta.persistence.NoResultException e) {
+      return Optional.empty();
+    }
   }
 
   public List<Exercise> findAll() {
-    return em.createQuery("SELECT e FROM Exercise e", Exercise.class)
+    return em.createQuery("""
+        SELECT DISTINCT e
+        FROM Exercise e
+        LEFT JOIN FETCH e.concepts
+        LEFT JOIN FETCH e.createdBy
+        ORDER BY e.createdAt DESC
+        """, Exercise.class)
       .getResultList();
   }
 
+  public List<Exercise> findByTeacherId(Long teacherId) {
+    Objects.requireNonNull(teacherId);
+    return em.createQuery("""
+        SELECT DISTINCT e
+        FROM Exercise e
+        LEFT JOIN FETCH e.concepts
+        LEFT JOIN FETCH e.createdBy
+        WHERE e.createdBy.id = :tid
+        ORDER BY e.createdAt DESC
+        """, Exercise.class)
+      .setParameter("tid", teacherId)
+      .getResultList();
+  }
 }

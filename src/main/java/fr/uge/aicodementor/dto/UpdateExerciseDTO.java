@@ -22,6 +22,7 @@ public record UpdateExerciseDTO(
     concepts = concepts == null ? List.of() : List.copyOf(concepts);
   }
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
   public record TestCaseDTO(
     Long id,
     String junitCode,

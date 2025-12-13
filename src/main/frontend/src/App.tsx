@@ -13,6 +13,8 @@ interface Exercise {
   difficulty: string;
   published: boolean;
   createdBy: { id: number };
+  createdAt: string;
+  updatedAt?: string;
 }
 
 function ExerciseList() {
@@ -88,6 +90,20 @@ function ExerciseList() {
     return 'is-info is-light';
   };
 
+  const formatDate = (dateString: string) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString('fr-FR', {
+      day: 'numeric', month: 'short', year: 'numeric'
+    });
+  };
+
+  const formatJoinDate = (dateString?: string) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString('fr-FR', {
+      month: 'long', year: 'numeric'
+    });
+  };
+
   if (!currentUser) return <Navigate to="/login" replace />;
 
   return (
@@ -100,9 +116,14 @@ function ExerciseList() {
               <h1 className="title">
                 {currentUser.role === 'TEACHER' ? "Mes Exercices" : "Exercices Disponibles"}
               </h1>
-              <p className="subtitle is-6">
+              <div className="subtitle is-6">
                 Connecté en tant que <strong>{currentUser.email}</strong>
-              </p>
+                {(currentUser as any).createdAt && (
+                    <span className="is-size-7 has-text-grey ml-2">
+                      (Membre depuis {formatJoinDate((currentUser as any).createdAt)})
+                    </span>
+                )}
+              </div>
             </div>
           </div>
           <div className="level-right">
@@ -142,7 +163,7 @@ function ExerciseList() {
         <div className="columns is-multiline">
             {exercises.map(ex => (
               <div key={ex.id} className="column is-half">
-                <div className="card">
+                <div className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                   <header className="card-header">
                     <p className="card-header-title">
                       {ex.title}
@@ -153,8 +174,24 @@ function ExerciseList() {
                       {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
                     </p>
                   </header>
-                  <div className="card-content">
+                  <div className="card-content" style={{ flex: 1 }}>
                     <div className="content">{ex.description.substring(0, 100)}...</div>
+
+                    <div className="mt-4 pt-3" style={{borderTop: '1px solid #eee'}}>
+                        {/* Date de création */}
+                        <p className="is-size-7 has-text-grey">
+                           <i className="fas fa-calendar-plus mr-1"></i>
+                           Créé le {formatDate(ex.createdAt)}
+                        </p>
+                        {/* Date de mise à jour (si différente) */}
+                        {ex.updatedAt && ex.updatedAt !== ex.createdAt && (
+                            <p className="is-size-7 has-text-grey mt-1">
+                               <i className="fas fa-edit mr-1"></i>
+                               Modifié le {formatDate(ex.updatedAt)}
+                            </p>
+                        )}
+                    </div>
+
                   </div>
                   <footer className="card-footer">
                     {currentUser.role === 'TEACHER' ? (

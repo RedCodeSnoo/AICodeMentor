@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AnswerResultTest {
 
-    // Vérifie la création correcte d'un résultat de test.
+    // Teste la création d'un résultat valide et vérifie l'initialisation de tous les champs
     @Test
     void testCreateValidResult() {
         User u = new User("u", "f", "l", Role.STUDENT);
@@ -16,25 +16,30 @@ class AnswerResultTest {
 
         AnswerResult res = new AnswerResult(false, "Error", "Hint", 50, tc, answer);
 
+        assertNull(res.getId()); // ID null avant persistence
         assertFalse(res.isPassed());
         assertEquals("Error", res.getMessage());
         assertEquals("Hint", res.getHint());
         assertEquals(50, res.getExecutionTimeMs());
         assertEquals(tc, res.getTestCase());
         assertEquals(answer, res.getAnswer());
-        assertNull(res.getId());
     }
 
-    // Vérifie l'initialisation par défaut du constructeur JPA.
+    // Teste le constructeur par défaut (requis par JPA)
     @Test
-    void testNoArgConstructor() {
+    void testDefaultConstructor() {
         AnswerResult res = new AnswerResult();
+
+        assertNull(res.getId());
+        assertFalse(res.isPassed()); // valeur par défaut boolean
+        assertEquals(0, res.getExecutionTimeMs()); // valeur par défaut int
         assertNull(res.getMessage());
-        assertFalse(res.isPassed());
-        assertEquals(0, res.getExecutionTimeMs());
+        assertNull(res.getHint());
+        assertNull(res.getTestCase());
+        assertNull(res.getAnswer());
     }
 
-    // Vérifie la robustesse du constructeur face aux nulls.
+    // Teste que le constructeur rejette les paramètres nuls pour garantir l'intégrité
     @Test
     void testConstructorRejectNulls() {
         User u = new User("u", "f", "l", Role.STUDENT);
@@ -49,20 +54,28 @@ class AnswerResultTest {
         assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", "H", 0, tc, null));
     }
 
-    // Vérifie l'effet de bord critique : créer un AnswerResult doit l'ajouter à la liste de l'Answer parent.
+    // Teste les effets de bord sur les entités parentes (Answer et TestCase)
+    // Le constructeur doit automatiquement ajouter ce résultat aux listes des parents
     @Test
-    void testSideEffectOnAnswer() {
+    void testSideEffectsOnParents() {
         User u = new User("u", "f", "l", Role.STUDENT);
         User p = new User("p", "f", "l", Role.TEACHER);
         Exercise e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
         TestCase tc = new TestCase("Junit", 1, true, e);
         Answer answer = new Answer("StudCode", "FAIL", "F", u, e);
 
+        // Vérifie que les listes sont vides au départ
         assertTrue(answer.getResults().isEmpty());
+        assertTrue(tc.getAnswerResults().isEmpty());
 
         AnswerResult res = new AnswerResult(true, "M", "H", 10, tc, answer);
 
+        // Vérifie que le résultat a été ajouté à la réponse parente
         assertEquals(1, answer.getResults().size());
         assertTrue(answer.getResults().contains(res));
+
+        // Vérifie que le résultat a été ajouté au test case parent
+        assertEquals(1, tc.getAnswerResults().size());
+        assertTrue(tc.getAnswerResults().contains(res));
     }
 }

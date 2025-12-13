@@ -1,6 +1,7 @@
 package fr.uge.aicodementor.resource;
 
 import fr.uge.aicodementor.dto.CreateTestCaseDTO;
+import fr.uge.aicodementor.dto.TestCaseResponseDTO;
 import fr.uge.aicodementor.entity.TestCase;
 import fr.uge.aicodementor.repository.ExerciseRepository;
 import fr.uge.aicodementor.repository.TestCaseRepository;
@@ -14,6 +15,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Path("/api/testcases")
 @ApplicationScoped
@@ -29,11 +31,8 @@ public class TestCaseResource {
 
   @POST
   @Transactional
-  @Operation(summary = "Créer un Test Case", description = "Ajoute un nouveau test case JUnit")
-  public Response create(
-    @RequestBody(description = "Données du nouveau test case", required = true)
-    CreateTestCaseDTO dto
-  ) {
+  @Operation(summary = "Créer un Test Case")
+  public Response create(@RequestBody CreateTestCaseDTO dto) {
     Objects.requireNonNull(dto);
     try {
       var exercise = exerciseRepository.findById(dto.exerciseId())
@@ -47,7 +46,9 @@ public class TestCaseResource {
       );
 
       var saved = testCaseRepository.save(newTestCase);
-      return Response.status(Response.Status.CREATED).entity(saved).build();
+      return Response.status(Response.Status.CREATED)
+        .entity(TestCaseResponseDTO.fromEntity(saved))
+        .build();
     } catch (Exception e) {
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
         .entity("{\"message\":\"Erreur interne lors de la création du test case.\"}")
@@ -65,18 +66,26 @@ public class TestCaseResource {
   }
 
   @GET
-  @Operation(summary = "Lister les test cases", description = "Retourne tous les test cases disponibles")
+  @Operation(summary = "Lister les test cases")
   public Response getAll() {
-    return Response.ok(testCaseRepository.findAll()).build();
+    var dtos = testCaseRepository.findAll().stream()
+      .map(TestCaseResponseDTO::fromEntity)
+      .collect(Collectors.toList());
+    return Response.ok(dtos).build();
   }
 
   @GET
   @Path("/exercise/{id}")
-  @Operation(summary = "Trouver les test cases d'un exercice", description = "Récupère tous les tests d'un exercice.")
+  @Operation(summary = "Trouver les test cases d'un exercice")
   public Response getByExercise(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercice non trouvé avec l'ID: " + id));
-    return Response.ok(testCaseRepository.findByExercise(exercise)).build();
+
+    var dtos = testCaseRepository.findByExercise(exercise).stream()
+      .map(TestCaseResponseDTO::fromEntity)
+      .collect(Collectors.toList());
+
+    return Response.ok(dtos).build();
   }
 }

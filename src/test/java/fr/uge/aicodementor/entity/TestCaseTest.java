@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TestCaseTest {
 
-    // Vérifie la création valide d'un TestCase avec tous ses champs.
+    // Teste la création d'un TestCase valide et vérifie l'initialisation des champs simples et des relations
     @Test
     void testCreateValidTestCase() {
         User prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
@@ -14,6 +14,7 @@ class TestCaseTest {
 
         TestCase tc = new TestCase("@Test void t() {}", 1, true, ex);
 
+        assertNull(tc.getId()); // ID null avant persistence
         assertEquals("@Test void t() {}", tc.getJunitCode());
         assertEquals(1, tc.getOrderIndex());
         assertTrue(tc.isVisible());
@@ -21,55 +22,61 @@ class TestCaseTest {
         assertTrue(tc.getAnswerResults().isEmpty());
     }
 
-    // Vérifie que le constructeur vide JPA initialise correctement la liste des résultats.
+    // Teste le constructeur par défaut requis par JPA pour s'assurer qu'il ne plante pas
     @Test
-    void testNoArgConstructor() {
+    void testDefaultConstructor() {
         TestCase tc = new TestCase();
+
+        assertNull(tc.getId());
         assertNull(tc.getJunitCode());
-        assertNotNull(tc.getAnswerResults());
+        assertNull(tc.getExercise());
+        assertNotNull(tc.getAnswerResults()); // La liste doit être initialisée
+        assertTrue(tc.getAnswerResults().isEmpty());
     }
 
-    // Vérifie que le code JUnit et l'exercice parent sont strictement obligatoires.
+    // Teste que le constructeur rejette les paramètres nuls pour garantir la robustesse
     @Test
     void testConstructorRejectNulls() {
         User prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
 
         assertThrows(NullPointerException.class, () -> new TestCase(null, 1, true, ex));
-        assertThrows(NullPointerException.class, () -> new TestCase("Code", 1, true, null));
+        assertThrows(NullPointerException.class, () -> new TestCase("code", 1, true, null));
     }
 
-    // Vérifie les setters pour la mise à jour du code et de la visibilité.
+    // Teste l'encapsulation de la liste des résultats (doit être immuable depuis l'extérieur)
     @Test
-    void testSetters() {
+    void testAnswerResultsEncapsulation() {
         User prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
-        TestCase tc = new TestCase("Old", 1, false, ex);
+        TestCase tc = new TestCase("code", 1, true, ex);
 
-        tc.setJunitCode("New");
-        tc.setVisible(true);
+        List<AnswerResult> results = tc.getAnswerResults();
+        AnswerResult fakeResult = new AnswerResult();
 
-        assertEquals("New", tc.getJunitCode());
-        assertTrue(tc.isVisible());
-
-        assertThrows(NullPointerException.class, () -> tc.setJunitCode(null));
+        // Lambda expression pour vérifier que l'ajout est interdit
+        assertThrows(UnsupportedOperationException.class, () -> results.add(fakeResult));
     }
 
-    // Vérifie l'encapsulation (Copie Défensive) de la liste des résultats.
+    // Teste la méthode package-private utilisée par AnswerResult pour la cohérence bidirectionnelle
     @Test
-    void testAnswerResultsDefensiveCopy() {
-        User u = new User("u", "f", "l", Role.STUDENT);
-        User p = new User("p", "f", "l", Role.TEACHER);
-        Exercise ex = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-        TestCase tc = new TestCase("Junit", 1, true, ex);
-        Answer answer = new Answer("C", "S", "F", u, ex);
+    void testInternalAddAnswerResult() {
+        User prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
+        Exercise ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
+        TestCase tc = new TestCase("code", 1, true, ex);
+        AnswerResult res = new AnswerResult();
 
-        AnswerResult res = new AnswerResult(true, "M", "H", 0, tc, answer);
+        // On vérifie que la méthode ajoute bien l'élément à la liste interne
+        tc.internalAddAnswerResult(res);
 
-        List<AnswerResult> copy = tc.getAnswerResults();
-        copy.add(res); // On modifie la copie
+        assertEquals(1, tc.getAnswerResults().size());
+        assertTrue(tc.getAnswerResults().contains(res));
+    }
 
-        assertNotNull(copy);
-        assertNotSame(copy, tc.getAnswerResults());
+    // Teste que la méthode interne rejette les nulls
+    @Test
+    void testInternalAddRejectNull() {
+        TestCase tc = new TestCase();
+        assertThrows(NullPointerException.class, () -> tc.internalAddAnswerResult(null));
     }
 }

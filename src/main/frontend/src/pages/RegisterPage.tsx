@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-
 export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -28,10 +27,12 @@ export function RegisterPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Erreur lors de la création du compte");
+        // CORRECTION ICI : On lit le message JSON du backend
+        const errorData = await response.json().catch(() => null);
+        throw new Error(errorData?.message || "Erreur lors de la création du compte");
       }
 
-      setSuccess("Compte créé avec succès");
+      setSuccess("Compte créé avec succès !");
       setEmail("");
       setFirstName("");
       setLastName("");
@@ -50,17 +51,17 @@ export function RegisterPage() {
         <form onSubmit={handleSubmit}>
           <div className="field">
             <label className="label">Email</label>
-            <input className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
 
           <div className="field">
             <label className="label">Prénom</label>
-            <input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            <input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
           </div>
 
           <div className="field">
             <label className="label">Nom</label>
-            <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
           </div>
 
           <div className="field">
@@ -73,7 +74,7 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <button className="button is-primary">Créer</button>
+          <button className="button is-primary mt-4">Créer</button>
 
           {error && <div className="notification is-danger mt-4">{error}</div>}
           {success && <div className="notification is-success mt-4">{success}</div>}
