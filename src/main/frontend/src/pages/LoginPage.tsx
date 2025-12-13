@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useUser } from '../context/UserContext';
-import { Navigate } from 'react-router-dom';
-import { Link } from "react-router-dom";
+import { Navigate, Link } from 'react-router-dom';
 
 interface User {
   id: number;
@@ -14,6 +13,7 @@ export function LoginPage() {
 
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     fetch('/api/users')
@@ -21,8 +21,14 @@ export function LoginPage() {
         if (!res.ok) throw new Error("Impossible de charger les utilisateurs depuis l'API");
         return res.json();
       })
-      .then(data => setUsers(data))
-      .catch(err => setError(err.message));
+      .then(data => {
+        setUsers(data);
+        setIsLoading(false);
+      })
+      .catch(err => {
+        setError(err.message);
+        setIsLoading(false);
+      });
   }, []);
 
   if (currentUser) {
@@ -37,8 +43,25 @@ export function LoginPage() {
             <h1 className="title">Qui êtes-vous ?</h1>
             <div className="box">
               {error && <div className="notification is-danger">{error}</div>}
-              {!error && users.length === 0 && <p>Chargement des utilisateurs...</p>}
 
+              {/* Loader */}
+              {isLoading && (
+                <div className="has-text-centered p-4">
+                  <span className="icon is-large">
+                    <i className="fas fa-spinner fa-pulse fa-2x"></i>
+                  </span>
+                  <p>Chargement des utilisateurs...</p>
+                </div>
+              )}
+
+              {/* Message liste vide */}
+              {!isLoading && !error && users.length === 0 && (
+                <div className="notification is-warning is-light">
+                  Aucun utilisateur trouvé. Vous pouvez créer le premier compte ci-dessous.
+                </div>
+              )}
+
+              {/* Liste des utilisateurs */}
               <div className="buttons is-flex is-flex-direction-column">
                 {users.map(user => (
                   <button

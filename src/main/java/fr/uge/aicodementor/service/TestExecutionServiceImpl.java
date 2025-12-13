@@ -15,10 +15,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.*;
 
 
 @ApplicationScoped
 public class TestExecutionServiceImpl implements TestExecutionService {
+
+  private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
@@ -29,12 +32,34 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   @Override
   public SubmissionResultDTO executeCode(String codeToRun, List<TestCase> tests) {
+
+    var future = executor.submit(() -> executeInternal(codeToRun, tests));
+
+    try {
+      return future.get(10, TimeUnit.SECONDS);
+    } catch (TimeoutException e) {
+      future.cancel(true); // On essaie d'interrompre le thread
+      return new SubmissionResultDTO(
+        false,
+        "TIMEOUT",
+        "⏱️ Temps écoulé ! Votre code prend trop de temps (> 10s). Vérifiez si vous n'avez pas une boucle infinie (while(true)...).",
+        List.of()
+      );
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Exécution interrompue.", List.of());
+    } catch (ExecutionException e) {
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur interne : " + e.getCause().getMessage(), List.of());
+    }
+  }
+
+  private SubmissionResultDTO executeInternal(String codeToRun, List<TestCase> tests) {
     Objects.requireNonNull(codeToRun);
     Objects.requireNonNull(tests);
     var className = "Exercise_" + System.nanoTime();
 
     try {
-      if (tests == null || tests.isEmpty()) {
+      if (tests.isEmpty()) {
         return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
       }
 

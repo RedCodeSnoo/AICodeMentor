@@ -66,4 +66,26 @@ public class UserResource {
     return Response.ok(users).build();
   }
 
+  @DELETE
+  @Path("/{id}")
+  @Operation(summary = "Supprimer un utilisateur", description = "Supprime un utilisateur existant par son ID.")
+  public Response deleteUser(
+    @Parameter(description = "ID de l'utilisateur à supprimer", required = true)
+    @PathParam("id") Long id
+  ) {
+    Objects.requireNonNull(id);
+    if (userRepository.findById(id).isEmpty()) {
+      throw new NotFoundException("Utilisateur non trouvé avec l'ID: " + id);
+    }
+
+    try {
+      userRepository.deleteById(id);
+      return Response.noContent().build();
+    } catch (PersistenceException e) {
+      return Response.status(Response.Status.CONFLICT)
+        .entity("{\"message\":\"Impossible de supprimer : cet utilisateur a des données liées (réponses, exercices).\"}")
+        .build();
+    }
+  }
+
 }

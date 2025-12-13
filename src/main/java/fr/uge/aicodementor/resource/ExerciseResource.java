@@ -132,7 +132,6 @@ public class ExerciseResource {
 
   @POST
   @Path("/{id}/refine")
-  @Transactional
   public Response refineExercise(@PathParam("id") Long id, @RequestBody RefineRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
@@ -143,24 +142,26 @@ public class ExerciseResource {
       switch (dto.targetType()) {
         case "TITLE" -> {
           result = llmService.refineTitle(ex.getTitle(), dto.instruction());
-          ex.updateContent(result, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-          exerciseRepository.save(ex);
+//          ex.updateContent(result, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+//          exerciseRepository.save(ex);
+          updateExerciseTitle(id, result);
         }
         case "DESCRIPTION" -> {
           result = llmService.refineDescription(ex.getDescription(), dto.instruction());
-          ex.updateContent(ex.getTitle(), result, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-          exerciseRepository.save(ex);
+//          ex.updateContent(ex.getTitle(), result, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+//          exerciseRepository.save(ex);
+          updateExerciseDescription(id, result);
         }
         case "SIGNATURE" -> {
           result = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
-          ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), result, ex.getSolutionCode());
-          exerciseRepository.save(ex);
+//          ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), result, ex.getSolutionCode());
+//          exerciseRepository.save(ex);
+          updateExerciseSignature(id, result);
         }
         case "SOLUTION" -> {
           var currentCode = (dto.currentContent() != null && !dto.currentContent().isBlank()) ? dto.currentContent() : ex.getSolutionCode();
           result = llmService.refineSolution(currentCode, ex.getFunctionSignature(), dto.instruction());
-          ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), result);
-          exerciseRepository.save(ex);
+          updateExerciseSolution(id, result);
         }
         case "TEST" -> {
           String codeToRefine;
@@ -174,8 +175,8 @@ public class ExerciseResource {
             codeToRefine = tc.getJunitCode();
           }
           result = llmService.refineTest(codeToRefine, ex.getDescription(), ex.getFunctionSignature(), ex.getDescription(), dto.instruction());
-          if (!isNewTest && dto.targetId() != null) {
-            testCaseRepository.updateJunitCode(dto.targetId(), result);
+          if (!isNewTest) {
+            updateTestCaseCode(dto.targetId(), result);
           }
         }
       }
@@ -185,6 +186,39 @@ public class ExerciseResource {
     } catch (Exception e) {
       return Response.status(500).entity("{\"message\":\"" + e.getMessage() + "\"}").build();
     }
+  }
+
+  @Transactional
+  public synchronized void updateExerciseTitle(Long id, String newTitle) {
+    var ex = exerciseRepository.findById(id).orElseThrow();
+    ex.updateContent(newTitle, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+    exerciseRepository.save(ex);
+  }
+
+  @Transactional
+  public synchronized void updateExerciseSolution(Long id, String newSolution) {
+    var ex = exerciseRepository.findById(id).orElseThrow();
+    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), newSolution);
+    exerciseRepository.save(ex);
+  }
+
+  @Transactional
+  public synchronized void updateExerciseSignature(Long id, String newSignature) {
+    var ex = exerciseRepository.findById(id).orElseThrow();
+    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), newSignature, ex.getSolutionCode());
+    exerciseRepository.save(ex);
+  }
+
+  @Transactional
+  public synchronized void updateExerciseDescription(Long id, String newDesc) {
+    var ex = exerciseRepository.findById(id).orElseThrow();
+    ex.updateContent(ex.getTitle(), newDesc, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+    exerciseRepository.save(ex);
+  }
+
+  @Transactional
+  public synchronized void updateTestCaseCode(Long testId, String newCode) {
+    testCaseRepository.updateJunitCode(testId, newCode);
   }
 
   @GET

@@ -266,7 +266,7 @@ export function ExercisePage() {
             theme="vs-dark"
             value={code}
             onChange={handleEditorChange}
-            options={{ minimap: { enabled: false }, tabSize: 2, }}
+            options={{ minimap: { enabled: false }, tabSize: 2, insertSpaces: true, detectIndentation: false, }}
           />
         </div>
 
@@ -437,7 +437,7 @@ export function ExercisePage() {
                                           language="java"
                                           theme="vs-dark"
                                           value={test.testCode}
-                                          options={{ readOnly: true, minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2, fontSize: 12, scrollBeyondLastLine: false, renderLineHighlight: 'none' }}
+                                          options={{ readOnly: true, minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2, insertSpaces: true, detectIndentation: false, fontSize: 12, scrollBeyondLastLine: false, renderLineHighlight: 'none' }}
                                         />
                                       </div>
                                     </div>

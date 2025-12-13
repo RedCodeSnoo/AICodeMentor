@@ -10,6 +10,7 @@ interface UserContextType {
   currentUser: User | null;
   login: (user: User) => void;
   logout: () => void;
+  deleteCurrentAccount: () => Promise<boolean>;
 }
 
 export const UserContext = createContext<UserContextType | undefined>(undefined);
@@ -35,7 +36,29 @@ export function UserProvider({ children }: UserProviderProps) {
     sessionStorage.removeItem('currentUser');
   };
 
-  const value = { currentUser, login, logout };
+  const deleteCurrentAccount = async () => {
+    if (!currentUser) return false;
+
+    try {
+      const response = await fetch(`/api/users/${currentUser.id}`, {
+        method: 'DELETE',
+      });
+
+      if (response.ok) {
+        // Si la suppression en base est OK, on déconnecte localement
+        logout();
+        return true;
+      } else {
+        console.error("Erreur lors de la suppression sur le serveur");
+        return false;
+      }
+    } catch (error) {
+      console.error("Erreur réseau:", error);
+      return false;
+    }
+  };
+
+  const value = { currentUser, login, logout, deleteCurrentAccount };
 
   return (
     <UserContext.Provider value={value}>

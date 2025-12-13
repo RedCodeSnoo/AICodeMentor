@@ -34,4 +34,10 @@ public class UserRepository {
       .getResultList();
   }
 
+  @Transactional
+  public void deleteById(Long id) {
+    Objects.requireNonNull(id);
+    entityManager.remove(entityManager.find(User.class, id));
+  }
+
 }

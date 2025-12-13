@@ -20,7 +20,7 @@ function ExerciseList() {
   const [prompt, setPrompt] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { currentUser, logout } = useUser();
+  const { currentUser, logout, deleteCurrentAccount } = useUser();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -63,6 +63,19 @@ function ExerciseList() {
     finally { setIsSubmitting(false); }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer définitivement votre compte ?")) {
+      return;
+    }
+
+    const success = await deleteCurrentAccount();
+    if (success) {
+      navigate('/login');
+    } else {
+      alert("Impossible de supprimer le compte.");
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -93,9 +106,14 @@ function ExerciseList() {
             </div>
           </div>
           <div className="level-right">
-            <button className="button is-danger is-light" onClick={handleLogout}>
-              Déconnexion
-            </button>
+            <div className="buttons">
+                <button className="button is-danger" onClick={handleDeleteAccount}>
+                    Supprimer mon compte
+                </button>
+                <button className="button is-light" onClick={handleLogout}>
+                    Déconnexion
+                </button>
+            </div>
           </div>
         </div>
 

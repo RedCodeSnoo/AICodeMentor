@@ -30,6 +30,8 @@ public class LocalLLMService implements LLMService {
   private static final Logger LOGGER = Logger.getLogger(LocalLLMService.class.getName());
   private static final int POOL_SIZE = 2;
   private static final int MAX_RETRIES = 3;
+  private static final int GLOBAL_TIMEOUT_SECONDS = 90;
+  private final ExecutorService timeoutExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
@@ -339,38 +341,57 @@ public class LocalLLMService implements LLMService {
   }
 
   private String queryLLMDirect(String fullPrompt, int maxTokens, float temp) throws Exception {
-    LlamaModel model = null;
-    try {
-      model = modelPool.take();
-      var params = new InferenceParameters(fullPrompt)
-        .setTemperature(temp)
-        .setNPredict(maxTokens)
-        .setRepeatPenalty(1.1f)
-        .setStopStrings("<|im_end|>");
-      for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        var sb = new StringBuilder();
-        for (var output : model.generate(params)) {
-          if (Thread.currentThread().isInterrupted()) {
-            LOGGER.warning("🚫 Génération interrompue par le client.");
-            throw new InterruptedException("Génération annulée");
+    Callable<String> generationTask = () -> {
+      LlamaModel model = null;
+      try {
+        model = modelPool.take();
+        var params = new InferenceParameters(fullPrompt)
+          .setTemperature(temp)
+          .setNPredict(maxTokens)
+          .setRepeatPenalty(1.1f)
+          .setStopStrings("<|im_end|>");
+        for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+          var sb = new StringBuilder();
+          for (var output : model.generate(params)) {
+            if (Thread.currentThread().isInterrupted()) {
+              LOGGER.warning("🚫 Génération interrompue par le client.");
+              throw new InterruptedException("Génération annulée");
+            }
+            sb.append(output.toString());
           }
-          sb.append(output.toString());
+          var res = sb.toString().trim();
+          if (!res.isBlank()) return res;
+          LOGGER.warning("⚠️ Réponse vide du LLM (Tentative " + attempt + "/" + MAX_RETRIES + ")");
         }
-        var res = sb.toString().trim();
-        if (!res.isBlank()) return res;
-        LOGGER.warning("⚠️ Réponse vide du LLM (Tentative " + attempt + "/" + MAX_RETRIES + ")");
+        throw new RuntimeException("Échec génération après " + MAX_RETRIES + " tentatives (Réponses vides).");
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw e;
+      } finally {
+        if (model != null) {
+          boolean success = modelPool.offer(model);
+          if (!success) LOGGER.warning("⚠️ Pool plein, impossible de rendre le modèle !");
+        }
       }
-      throw new RuntimeException("Échec génération après " + MAX_RETRIES + " tentatives (Réponses vides).");
+    };
+    Future<String> future = timeoutExecutor.submit(generationTask);
+
+    try {
+      return future.get(GLOBAL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+    } catch (TimeoutException e) {
+      future.cancel(true); // On envoie le signal d'interruption au thread de génération
+      LOGGER.severe("⏱️ TIMEOUT : L'IA a mis plus de " + GLOBAL_TIMEOUT_SECONDS + "s.");
+      throw new RuntimeException("Le délai de génération est dépassé (" + GLOBAL_TIMEOUT_SECONDS + "s).");
+
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw e;
-    } finally {
-      if (model != null) {
-        boolean success = modelPool.offer(model);
-        if (!success) LOGGER.warning("⚠️ Pool plein, impossible de rendre le modèle !");
-      }
+      throw new RuntimeException("Service interrompu.");
+    } catch (ExecutionException e) {
+      throw new RuntimeException(e.getCause().getMessage());
     }
   }
+
 
   private String extractJavaCode(String text) {
     var m = Pattern.compile("```java(.*?)```", Pattern.DOTALL).matcher(text);

@@ -73,7 +73,7 @@ export function ExerciseEditorPage() {
 
   const [exercise, setExercise] = useState<ExerciseData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refining, setRefining] = useState(false);
+  const [activeRefinements, setActiveRefinements] = useState<string[]>([]);
   const [newConcept, setNewConcept] = useState("");
 
   // États pour la vérification
@@ -95,50 +95,58 @@ export function ExerciseEditorPage() {
       .catch(err => console.error(err));
   }, [exerciseId]);
 
-  const handleRefine = async (targetType: string, instruction: string, targetId?: number) => {
-    if (!exercise) return;
-    setRefining(true);
-    let currentContent = "";
-    if (targetType === 'TEST' && targetId !== undefined) {
-      const test = exercise.testCases.find(tc => tc.id === targetId);
-      if (test) currentContent = test.junitCode;
-    } else if (targetType === 'SOLUTION') {
-      currentContent = exercise.solutionCode;
-    }
+  const handleRefine = async (targetType: 'TITLE' | 'DESCRIPTION' | 'SIGNATURE' | 'SOLUTION' | 'TEST', instruction: string, targetId?: number) => {
+      if (!exercise) return;
 
-    try {
-      const res = await fetch(`/api/exercises/${exercise.id}/refine`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetType, targetId, instruction, currentContent })
-      });
-      const data = await res.json();
+      const operationKey = targetId ? `${targetType}-${targetId}` : targetType;
 
-      if (res.ok) {
-        if (targetType === 'TITLE') setExercise({...exercise, title: data.result});
-        else if (targetType === 'DESCRIPTION') setExercise({...exercise, description: data.result});
-        else if (targetType === 'SIGNATURE') setExercise({...exercise, functionSignature: data.result});
-        else if (targetType === 'SOLUTION') {
-            setExercise({...exercise, solutionCode: data.result});
-            setVerifyResult(null); // On efface le résultat de vérif précédent
-        }
-        else if (targetType === 'TEST') {
-            const newTests = exercise.testCases.map(tc =>
-                tc.id === targetId ? {...tc, junitCode: data.result} : tc
-            );
-            setExercise({...exercise, testCases: newTests});
-            setVerifyResult(null);
-        }
-      } else {
-        alert("Erreur IA: " + (data.message || "Une erreur est survenue"));
+      setActiveRefinements(prev => [...prev, operationKey]);
+
+      let currentContent = "";
+      if (targetType === 'TEST' && targetId !== undefined) {
+        const test = exercise.testCases.find(tc => tc.id === targetId);
+        if (test) currentContent = test.junitCode;
+      } else if (targetType === 'SOLUTION') {
+        currentContent = exercise.solutionCode;
       }
-    } catch (err) {
-      console.error(err);
-      alert("Erreur de communication avec l'IA");
-    } finally {
-      setRefining(false);
-    }
-  };
+
+      try {
+        const res = await fetch(`/api/exercises/${exercise.id}/refine`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetType, targetId, instruction, currentContent })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          if (targetType === 'TITLE') {
+              setExercise(prev => prev ? {...prev, title: data.result} : null);
+          } else if (targetType === 'DESCRIPTION') {
+              setExercise(prev => prev ? {...prev, description: data.result} : null);
+          } else if (targetType === 'SIGNATURE') {
+              setExercise(prev => prev ? {...prev, functionSignature: data.result} : null);
+          } else if (targetType === 'SOLUTION') {
+              setExercise(prev => prev ? {...prev, solutionCode: data.result} : null);
+          } else if (targetType === 'TEST' && targetId !== undefined) {
+              setExercise(prev => {
+                  if(!prev) return null;
+                  const newTests = prev.testCases.map(tc =>
+                      tc.id === targetId ? {...tc, junitCode: data.result} : tc
+                  );
+                  return {...prev, testCases: newTests};
+              });
+          }
+        } else {
+          alert("Erreur IA: " + (data.message || "Une erreur est survenue"));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Erreur de communication avec l'IA");
+      } finally {
+        // 3. Retirer la clé de la liste (libère le bouton)
+        setActiveRefinements(prev => prev.filter(key => key !== operationKey));
+      }
+    };
 
   const handleVerify = async () => {
     if (!exercise) return;
@@ -242,7 +250,10 @@ export function ExerciseEditorPage() {
                 <div className="field">
                   <label className="label">Titre</label>
                   <input className="input" value={exercise.title} onChange={e => setExercise({...exercise, title: e.target.value})} />
-                   <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('TITLE', txt)} />
+                   <AiRefineInput
+                       loading={activeRefinements.includes('TITLE')}
+                       onRefine={(txt) => handleRefine('TITLE', txt)}
+                   />
                 </div>
             </div>
             <div className="column is-narrow">
@@ -298,14 +309,20 @@ export function ExerciseEditorPage() {
         <div className="field">
           <label className="label">Énoncé</label>
           <textarea className="textarea" value={exercise.description} rows={4} onChange={e => setExercise({...exercise, description: e.target.value})} />
-          <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('DESCRIPTION', txt)} />
+          <AiRefineInput
+              loading={activeRefinements.includes('DESCRIPTION')}
+              onRefine={(txt) => handleRefine('DESCRIPTION', txt)}
+          />
         </div>
 
         <div className="columns">
           <div className="column">
             <label className="label">Squelette (Signature)</label>
-            <Editor height="200px" language="java" theme="vs-dark" value={exercise.functionSignature} onChange={v => setExercise({...exercise, functionSignature: v || ''})} />
-            <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('SIGNATURE', txt)} />
+            <Editor height="200px" language="java" theme="vs-dark" value={exercise.functionSignature} onChange={v => setExercise({...exercise, functionSignature: v || ''})} options={{tabSize: 2, insertSpaces: true, detectIndentation: false, }} />
+            <AiRefineInput
+                loading={activeRefinements.includes('SIGNATURE')}
+                onRefine={(txt) => handleRefine('SIGNATURE', txt)}
+            />
           </div>
           <div className="column">
             <div className="level mb-2">
@@ -366,8 +383,11 @@ export function ExerciseEditorPage() {
                 </article>
             )}
 
-            <Editor height="200px" language="java" theme="vs-dark" value={exercise.solutionCode} onChange={v => setExercise({...exercise, solutionCode: v || ''})} />
-            <AiRefineInput loading={refining} onRefine={(txt) => handleRefine('SOLUTION', txt)} />
+            <Editor height="200px" language="java" theme="vs-dark" value={exercise.solutionCode} onChange={v => setExercise({...exercise, solutionCode: v || ''})} options={{tabSize: 2, insertSpaces: true, detectIndentation: false, }} />
+            <AiRefineInput
+                loading={activeRefinements.includes('SOLUTION')}
+                onRefine={(txt) => handleRefine('SOLUTION', txt)}
+            />
           </div>
         </div>
 
@@ -396,13 +416,18 @@ export function ExerciseEditorPage() {
                 language="java"
                 theme="vs-dark"
                 value={tc.junitCode}
-                options={{ minimap: { enabled: false }, lineNumbers: 'off' }}
+                options={{ minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2, insertSpaces: true, detectIndentation: false, }}
                 onChange={v => {
-                   const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, junitCode: v || ''} : t);
-                   setExercise({...exercise, testCases: newTests});
+                  const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, junitCode: v || ''} : t);
+                  setExercise({...exercise, testCases: newTests});
                 }}
              />
-             {tc.id && (<AiRefineInput loading={refining} onRefine={(txt) => handleRefine('TEST', txt, tc.id)} />)}
+             {tc.id && (
+               <AiRefineInput
+                    loading={activeRefinements.includes(`TEST-${tc.id}`)} // Clé unique par test
+                    onRefine={(txt) => handleRefine('TEST', txt, tc.id)}
+                 />
+             )}
           </div>
         ))}
 
