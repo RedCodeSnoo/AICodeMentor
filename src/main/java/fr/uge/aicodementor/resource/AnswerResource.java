@@ -44,19 +44,27 @@ public class AnswerResource {
       var user = userRepository.findById(dto.answeredById())
         .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
 
-      var resultDTO = testService.executeCode(dto.code(), exercise);
+      var freshTests = testCaseRepository.findByExercise(exercise);
+
+
+      var resultDTO = testService.executeCode(dto.code(), freshTests);
 
       var newAnswer = new Answer(dto.code(), resultDTO.globalStatus(), resultDTO.feedback(), user, exercise);
 
       for (var testRes : resultDTO.results()) {
         if (testRes.testCaseId() != null) {
-          var linkedTestCase = testCaseRepository.findById(testRes.testCaseId()).orElseThrow();
-          new AnswerResult(
-            testRes.passed(),
-            testRes.message() == null ? "" : testRes.message(),
-            testRes.hint() == null ? "Pas d'indice." : testRes.hint(),
-            0, linkedTestCase, newAnswer
-          );
+          var linkedTestCaseOpt = testCaseRepository.findById(testRes.testCaseId());
+          if (linkedTestCaseOpt.isPresent()) {
+            var realTestCase = linkedTestCaseOpt.get();
+            var answerResult = new AnswerResult(
+              testRes.passed(),
+              testRes.message() == null ? "" : testRes.message(),
+              testRes.hint() == null ? "Pas d'indice." : testRes.hint(),
+              0, realTestCase, newAnswer
+            );
+
+            newAnswer.internalAddResult(answerResult);
+          }
         }
       }
       answerRepository.save(newAnswer);

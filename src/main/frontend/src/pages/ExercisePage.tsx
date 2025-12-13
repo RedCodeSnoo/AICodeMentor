@@ -155,6 +155,11 @@ export function ExercisePage() {
   async function handleAskAI(e: React.MouseEvent, index: number) {
     e.stopPropagation();
 
+      if (!currentUser || !currentUser.id) {
+          alert("Erreur : Utilisateur non identifié. Veuillez vous reconnecter.");
+          return;
+      }
+
     if (!exerciseId || !code || !submissionResult) return;
     if (testHints[index]) return;
 
@@ -164,6 +169,8 @@ export function ExercisePage() {
     const test = submissionResult.results[index];
 
     const payload = {
+        userId: currentUser.id,
+        testCaseId: test.testCaseId,
         studentCode: code,
         failingTestCode: test.testCode || "Code masqué",
         errorMessage: test.message || "Erreur"

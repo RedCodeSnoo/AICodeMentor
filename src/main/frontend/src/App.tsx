@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ExerciseEditorPage } from './pages/ExerciseEditorPage';
 import { useUser } from './context/UserContext';
 import { RegisterPage } from "./pages/RegisterPage";
+import { StudentDashboardPage } from "./pages/StudentDashboardPage";
 
 interface Exercise {
   id: number;
@@ -19,6 +20,7 @@ interface Exercise {
 
 function ExerciseList() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [solvedIds, setSolvedIds] = useState<number[]>([]);
   const [prompt, setPrompt] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -46,6 +48,13 @@ function ExerciseList() {
         }
       })
       .catch(err => console.error(err));
+
+    if (currentUser.role === 'STUDENT') {
+      fetch(`/api/exercises/user/${currentUser.id}/solved`)
+          .then(res => res.json())
+          .then((ids: number[]) => setSolvedIds(ids))
+          .catch(err => console.error("Erreur chargement validés", err));
+    }
   }, [currentUser]);
 
   const handleGenerateSubmit = async (e: React.FormEvent) => {
@@ -128,6 +137,11 @@ function ExerciseList() {
           </div>
           <div className="level-right">
             <div className="buttons">
+                {currentUser.role === 'STUDENT' && (
+                  <Link to="/dashboard" className="button is-primary is-light">
+                    Mon Tableau de Bord
+                  </Link>
+                )}
                 <button className="button is-danger" onClick={handleDeleteAccount}>
                     Supprimer mon compte
                 </button>
@@ -161,48 +175,63 @@ function ExerciseList() {
         )}
 
         <div className="columns is-multiline">
-            {exercises.map(ex => (
-              <div key={ex.id} className="column is-half">
-                <div className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                  <header className="card-header">
-                    <p className="card-header-title">
-                      {ex.title}
-                      {/* Badge de difficulté */}
-                      <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>
-                        {ex.difficulty}
-                      </span>
-                      {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
-                    </p>
-                  </header>
-                  <div className="card-content" style={{ flex: 1 }}>
-                    <div className="content">{ex.description.substring(0, 100)}...</div>
+            {exercises.map(ex => {
+                const isSolved = solvedIds.includes(ex.id);
+                return (
+                  <div key={ex.id} className="column is-half">
+                      <div className="card" style={{
+                          height: '100%',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          border: isSolved ? '2px solid #48c774' : '1px solid #dbdbdb' // Bordure verte
+                      }}>
+                      <header className="card-header">
+                        <p className="card-header-title">
+                          {ex.title}
+                          {/* Badge de difficulté */}
+                          <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>
+                            {ex.difficulty}
+                          </span>
+                          {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
 
-                    <div className="mt-4 pt-3" style={{borderTop: '1px solid #eee'}}>
-                        {/* Date de création */}
-                        <p className="is-size-7 has-text-grey">
-                           <i className="fas fa-calendar-plus mr-1"></i>
-                           Créé le {formatDate(ex.createdAt)}
+                          {/* --- BADGE VALIDÉ --- */}
+                          {isSolved && (
+                              <span className="tag is-success ml-auto">
+                                  <span className="icon is-small mr-1"><i className="fas fa-check"></i></span>
+                                  Validé
+                              </span>
+                            )}
                         </p>
-                        {/* Date de mise à jour (si différente) */}
-                        {ex.updatedAt && ex.updatedAt !== ex.createdAt && (
-                            <p className="is-size-7 has-text-grey mt-1">
-                               <i className="fas fa-edit mr-1"></i>
-                               Modifié le {formatDate(ex.updatedAt)}
-                            </p>
-                        )}
-                    </div>
+                      </header>
+                      <div className="card-content" style={{ flex: 1 }}>
+                        <div className="content">{ex.description.substring(0, 100)}...</div>
 
+                        <div className="mt-4 pt-3" style={{borderTop: '1px solid #eee'}}>
+                            {/* Date de création */}
+                            <p className="is-size-7 has-text-grey">
+                               <i className="fas fa-calendar-plus mr-1"></i>
+                               Créé le {formatDate(ex.createdAt)}
+                            </p>
+                            {/* Date de mise à jour (si différente) */}
+                            {ex.updatedAt && ex.updatedAt !== ex.createdAt && (
+                                <p className="is-size-7 has-text-grey mt-1">
+                                   <i className="fas fa-edit mr-1"></i>
+                                   Modifié le {formatDate(ex.updatedAt)}
+                                </p>
+                            )}
+                        </div>
+
+                      </div>
+                      <footer className="card-footer">
+                        {currentUser.role === 'TEACHER' ? (
+                            <Link to={`/exercise/${ex.id}/edit`} className="card-footer-item">Modifier / Publier</Link>
+                        ) : (
+                            <Link to={`/exercise/${ex.id}`} className="card-footer-item has-text-primary font-weight-bold">Commencer</Link>
+                        )}
+                      </footer>
+                    </div>
                   </div>
-                  <footer className="card-footer">
-                    {currentUser.role === 'TEACHER' ? (
-                        <Link to={`/exercise/${ex.id}/edit`} className="card-footer-item">Modifier / Publier</Link>
-                    ) : (
-                        <Link to={`/exercise/${ex.id}`} className="card-footer-item has-text-primary font-weight-bold">Commencer</Link>
-                    )}
-                  </footer>
-                </div>
-              </div>
-            ))}
+            )})}
             {exercises.length === 0 && <p>Aucun exercice trouvé.</p>}
         </div>
       </div>
@@ -219,6 +248,7 @@ function App() {
       <Route path="/" element={currentUser ? <ExerciseList /> : <Navigate to="/login" />} />
       <Route path="/exercise/:exerciseId" element={currentUser ? <ExercisePage /> : <Navigate to="/login" />} />
       <Route path="/exercise/:exerciseId/edit" element={currentUser ? <ExerciseEditorPage /> : <Navigate to="/login" />} />
+      <Route path="/dashboard" element={currentUser ? <StudentDashboardPage /> : <Navigate to="/login" />} />
     </Routes>
   );
 }

@@ -72,4 +72,13 @@ public class ExerciseRepository {
       .setParameter("tid", teacherId)
       .getResultList();
   }
+
+  public long countAll() {
+    return em.createQuery("SELECT COUNT(e) FROM Exercise e", Long.class).getSingleResult();
+  }
+
+  public long countPublishedExercises() {
+    return em.createQuery("SELECT COUNT(e) FROM Exercise e WHERE e.published = true", Long.class)
+      .getSingleResult();
+  }
 }

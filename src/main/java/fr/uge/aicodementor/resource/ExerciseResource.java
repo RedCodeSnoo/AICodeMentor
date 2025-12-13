@@ -14,10 +14,7 @@ import fr.uge.aicodementor.entity.Difficulty;
 import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.Language;
 import fr.uge.aicodementor.entity.TestCase;
-import fr.uge.aicodementor.repository.ConceptRepository;
-import fr.uge.aicodementor.repository.ExerciseRepository;
-import fr.uge.aicodementor.repository.TestCaseRepository;
-import fr.uge.aicodementor.repository.UserRepository;
+import fr.uge.aicodementor.repository.*;
 import fr.uge.aicodementor.service.LLMService;
 import fr.uge.aicodementor.service.TestExecutionService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -46,6 +43,7 @@ public class ExerciseResource {
   @Inject private TestCaseRepository testCaseRepository;
   @Inject private ConceptRepository conceptRepository;
   @Inject private TestExecutionService testExecutionService;
+  @Inject private AnswerRepository answerRepository;
 
   private final ObjectMapper mapper = new ObjectMapper();
 
@@ -93,16 +91,46 @@ public class ExerciseResource {
   public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(request);
+
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercise not found"));
 
-    return llmService.generateHint(
+    var answerOpt = answerRepository.findLatestByExerciseAndUser(id, request.userId());
+    Long resultIdToUpdate = null;
+
+    if (answerOpt.isPresent()) {
+      var answer = answerOpt.get();
+
+      var targetResultOpt = answer.getResults().stream()
+        .filter(res -> res.getTestCase().getId().equals(request.testCaseId()))
+        .findFirst();
+
+      if (targetResultOpt.isPresent()) {
+        var answerResult = targetResultOpt.get();
+        resultIdToUpdate = answerResult.getId(); // On garde l'ID
+
+        // Optimisation : Si l'indice existe déjà, on le renvoie direct (pas d'appel IA)
+        if (answerResult.getHint() != null
+          && !answerResult.getHint().equals("Pas d'indice.")
+          && !answerResult.getHint().isEmpty()) {
+          return answerResult.getHint();
+        }
+      }
+    }
+
+    var newHint = llmService.generateHint(
       exercise.getDescription(),
       exercise.getSolutionCode(),
       request.studentCode(),
       request.failingTestCode(),
       request.errorMessage()
     );
+
+    if (resultIdToUpdate != null) {
+      answerRepository.saveHint(resultIdToUpdate, newHint);
+    }
+
+    return newHint;
   }
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
@@ -184,35 +212,35 @@ public class ExerciseResource {
   }
 
   @Transactional
-  public synchronized void updateExerciseTitle(Long id, String newTitle) {
+  public void updateExerciseTitle(Long id, String newTitle) {
     var ex = exerciseRepository.findById(id).orElseThrow();
     ex.updateContent(newTitle, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public synchronized void updateExerciseSolution(Long id, String newSolution) {
+  public void updateExerciseSolution(Long id, String newSolution) {
     var ex = exerciseRepository.findById(id).orElseThrow();
     ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), newSolution);
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public synchronized void updateExerciseSignature(Long id, String newSignature) {
+  public void updateExerciseSignature(Long id, String newSignature) {
     var ex = exerciseRepository.findById(id).orElseThrow();
     ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), newSignature, ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public synchronized void updateExerciseDescription(Long id, String newDesc) {
+  public void updateExerciseDescription(Long id, String newDesc) {
     var ex = exerciseRepository.findById(id).orElseThrow();
     ex.updateContent(ex.getTitle(), newDesc, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public synchronized void updateTestCaseCode(Long testId, String newCode) {
+  public void updateTestCaseCode(Long testId, String newCode) {
     testCaseRepository.updateJunitCode(testId, newCode);
   }
 
@@ -240,6 +268,13 @@ public class ExerciseResource {
     return Response.ok(dtos).build();
   }
 
+  @GET
+  @Path("/user/{userId}/solved")
+  public Response getSolvedExerciseIds(@PathParam("userId") Long userId) {
+    var solvedIds = answerRepository.findSolvedExerciseIdsByUser(userId);
+    return Response.ok(solvedIds).build();
+  }
+
   @PUT @Path("/{id}") @Transactional
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
     var exercise = exerciseRepository.findById(id).orElseThrow();
@@ -251,6 +286,7 @@ public class ExerciseResource {
       var c = conceptRepository.findByName(cName).orElseGet(() -> conceptRepository.save(new Concept(cName)));
       exercise.addConcept(c);
     }
+    testCaseRepository.delete(id);
     exercise.clearTestCases();
     int order = 1;
     for (var tcDto : dto.testCases()) {
