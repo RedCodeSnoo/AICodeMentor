@@ -19,6 +19,6 @@ public class JacksonConfig extends JacksonJsonProvider {
     ObjectMapper mapper = new ObjectMapper();
     mapper.registerModule(new JavaTimeModule());
     mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-    setMapper(mapper);
+    super(mapper);
   }
 }
