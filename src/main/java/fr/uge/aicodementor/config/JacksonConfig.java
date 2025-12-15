@@ -12,12 +12,13 @@ import jakarta.ws.rs.ext.Provider;
 @Provider
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
+@SuppressWarnings("unused") // Justification: Instancié automatiquement par JAX-RS pour configurer Jackson
 public class JacksonConfig extends JacksonJsonProvider {
 
   public JacksonConfig() {
     ObjectMapper mapper = new ObjectMapper();
     mapper.registerModule(new JavaTimeModule());
     mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-    super(mapper);
+    setMapper(mapper);
   }
 }

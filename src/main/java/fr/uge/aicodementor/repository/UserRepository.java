@@ -10,10 +10,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
 @ApplicationScoped
 public class UserRepository {
+
   @PersistenceContext(unitName = "aicodementorPU")
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
   private EntityManager entityManager;
 
   public Optional<User> findById(Long id) {
@@ -25,8 +26,12 @@ public class UserRepository {
   @Transactional
   public User save(User user) {
     Objects.requireNonNull(user);
-    entityManager.persist(user);
-    return user;
+    if (user.getId() == null) {
+      entityManager.persist(user);
+      return user;
+    } else {
+      return entityManager.merge(user);
+    }
   }
 
   public List<User> findAll() {
@@ -37,7 +42,6 @@ public class UserRepository {
   @Transactional
   public void deleteById(Long id) {
     Objects.requireNonNull(id);
-    entityManager.remove(entityManager.find(User.class, id));
+    findById(id).ifPresent(entityManager::remove);
   }
-
 }

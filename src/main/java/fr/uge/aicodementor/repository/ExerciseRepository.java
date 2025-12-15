@@ -11,30 +11,32 @@ import java.util.Optional;
 
 @ApplicationScoped
 public class ExerciseRepository {
+
   @PersistenceContext(unitName = "aicodementorPU")
-  private EntityManager em;
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
+  private EntityManager entityManager;
 
   @Transactional
   public Exercise save(Exercise ex) {
     Objects.requireNonNull(ex);
     if (ex.getId() == null) {
-      em.persist(ex);
+      entityManager.persist(ex);
       return ex;
     } else {
-      return em.merge(ex);
+      return entityManager.merge(ex);
     }
   }
 
   @Transactional
   public void delete(Long id) {
     Objects.requireNonNull(id);
-    findById(id).ifPresent(em::remove);
+    findById(id).ifPresent(entityManager::remove);
   }
 
   public Optional<Exercise> findById(Long id) {
     Objects.requireNonNull(id);
     try {
-      return Optional.of(em.createQuery("""
+      return Optional.of(entityManager.createQuery("""
           SELECT e
           FROM Exercise e
           LEFT JOIN FETCH e.concepts
@@ -49,7 +51,7 @@ public class ExerciseRepository {
   }
 
   public List<Exercise> findAll() {
-    return em.createQuery("""
+    return entityManager.createQuery("""
         SELECT DISTINCT e
         FROM Exercise e
         LEFT JOIN FETCH e.concepts
@@ -61,7 +63,7 @@ public class ExerciseRepository {
 
   public List<Exercise> findByTeacherId(Long teacherId) {
     Objects.requireNonNull(teacherId);
-    return em.createQuery("""
+    return entityManager.createQuery("""
         SELECT DISTINCT e
         FROM Exercise e
         LEFT JOIN FETCH e.concepts
@@ -73,12 +75,8 @@ public class ExerciseRepository {
       .getResultList();
   }
 
-  public long countAll() {
-    return em.createQuery("SELECT COUNT(e) FROM Exercise e", Long.class).getSingleResult();
-  }
-
   public long countPublishedExercises() {
-    return em.createQuery("SELECT COUNT(e) FROM Exercise e WHERE e.published = true", Long.class)
+    return entityManager.createQuery("SELECT COUNT(e) FROM Exercise e WHERE e.published = true", Long.class)
       .getSingleResult();
   }
 }

@@ -13,40 +13,42 @@ import java.util.Optional;
 
 @ApplicationScoped
 public class TestCaseRepository {
+
   @PersistenceContext(unitName = "aicodementorPU")
-  private EntityManager em;
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
+  private EntityManager entityManager;
 
   @Transactional
   public TestCase save(TestCase tc) {
     Objects.requireNonNull(tc);
     if (tc.getId() == null) {
-      em.persist(tc);
+      entityManager.persist(tc);
       return tc;
     } else {
-      return em.merge(tc);
+      return entityManager.merge(tc);
     }
   }
 
   @Transactional
   public void delete(Long id) {
     Objects.requireNonNull(id);
-    findById(id).ifPresent(em::remove);
+    findById(id).ifPresent(entityManager::remove);
   }
 
   public Optional<TestCase> findById(Long id) {
     Objects.requireNonNull(id);
-    var tc = em.find(TestCase.class, id);
+    var tc = entityManager.find(TestCase.class, id);
     return Optional.ofNullable(tc);
   }
 
   public List<TestCase> findAll() {
-    return em.createQuery("SELECT e FROM TestCase e", TestCase.class)
+    return entityManager.createQuery("SELECT e FROM TestCase e", TestCase.class)
       .getResultList();
   }
 
   public List<TestCase> findByExercise(Exercise exercise) {
     Objects.requireNonNull(exercise);
-    return em.createQuery("SELECT t FROM TestCase t WHERE t.exercise = :exercise", TestCase.class)
+    return entityManager.createQuery("SELECT t FROM TestCase t WHERE t.exercise = :exercise", TestCase.class)
       .setParameter("exercise", exercise)
       .getResultList();
   }
@@ -55,10 +57,9 @@ public class TestCaseRepository {
   public void updateJunitCode(Long id, String newCode) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(newCode);
-    em.createQuery("UPDATE TestCase t SET t.junitCode = :code WHERE t.id = :id")
+    entityManager.createQuery("UPDATE TestCase t SET t.junitCode = :code WHERE t.id = :id")
       .setParameter("code", newCode)
       .setParameter("id", id)
       .executeUpdate();
   }
-
 }

@@ -2,6 +2,7 @@ package fr.uge.aicodementor.resource;
 
 import fr.uge.aicodementor.dto.AnswerResponseDTO;
 import fr.uge.aicodementor.dto.CreateAnswerDTO;
+import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.entity.Answer;
 import fr.uge.aicodementor.entity.AnswerResult;
 import fr.uge.aicodementor.repository.AnswerRepository;
@@ -16,15 +17,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
-import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Path("/api/answers")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
 public class AnswerResource {
 
   @Inject private ExerciseRepository exerciseRepository;
@@ -36,74 +36,36 @@ public class AnswerResource {
   @POST
   @Transactional
   @Operation(summary = "Soumet une réponse")
-  public Response create(@RequestBody CreateAnswerDTO dto) {
+  public Response create(CreateAnswerDTO dto) {
     Objects.requireNonNull(dto);
-    try {
-      var exercise = exerciseRepository.findById(dto.exerciseId())
-        .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
-      var user = userRepository.findById(dto.answeredById())
-        .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
+    var exercise = exerciseRepository.findById(dto.exerciseId())
+      .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+    var user = userRepository.findById(dto.answeredById())
+      .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
 
-      var freshTests = testCaseRepository.findByExercise(exercise);
+    var result = testService.executeCode(dto.code(), testCaseRepository.findByExercise(exercise));
+    var answer = new Answer(dto.code(), result.globalStatus(), result.feedback(), user, exercise);
 
+    attachResults(result, answer);
+    answerRepository.save(answer);
 
-      var resultDTO = testService.executeCode(dto.code(), freshTests);
+    return Response.status(Response.Status.CREATED).entity(result).build();
+  }
 
-      var newAnswer = new Answer(dto.code(), resultDTO.globalStatus(), resultDTO.feedback(), user, exercise);
-
-      for (var testRes : resultDTO.results()) {
-        if (testRes.testCaseId() != null) {
-          var linkedTestCaseOpt = testCaseRepository.findById(testRes.testCaseId());
-          if (linkedTestCaseOpt.isPresent()) {
-            var realTestCase = linkedTestCaseOpt.get();
-            var answerResult = new AnswerResult(
-              testRes.passed(),
-              testRes.message() == null ? "" : testRes.message(),
-              testRes.hint() == null ? "Pas d'indice." : testRes.hint(),
-              0, realTestCase, newAnswer
-            );
-
-            newAnswer.internalAddResult(answerResult);
-          }
-        }
+  private void attachResults(SubmissionResultDTO result, Answer answer) {
+    for (var r : result.results()) {
+      if (r.testCaseId() != null) {
+        testCaseRepository.findById(r.testCaseId()).ifPresent(tc -> {
+          var msg = r.message() == null ? "" : r.message();
+          var hint = r.hint() == null ? "Pas d'indice." : r.hint();
+          answer.internalAddResult(new AnswerResult(r.passed(), msg, hint, 0, tc, answer));
+        });
       }
-      answerRepository.save(newAnswer);
-
-      return Response.status(Response.Status.CREATED).entity(resultDTO).build();
-
-    } catch (Exception e) {
-      return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-        .entity("{\"message\":\"Erreur : " + e.getMessage() + "\"}")
-        .build();
     }
   }
 
-  @DELETE @Path("/{id}") @Transactional
-  public Response delete(@PathParam("id") Long id) {
-    answerRepository.delete(id);
-    return Response.noContent().build();
-  }
-
   @GET
-  @Transactional
-  public Response getAll() {
-    var dtos = answerRepository.findAll().stream()
-      .map(AnswerResponseDTO::fromEntity)
-      .collect(Collectors.toList());
-    return Response.ok(dtos).build();
-  }
-
-  @GET @Path("/user/{id}")
-  @Transactional
-  public Response getByUser(@PathParam("id") Long id) {
-    var user = userRepository.findById(id).orElseThrow(() -> new NotFoundException("User introuvable"));
-    var dtos = answerRepository.findByUser(user).stream()
-      .map(AnswerResponseDTO::fromEntity)
-      .collect(Collectors.toList());
-    return Response.ok(dtos).build();
-  }
-
-  @GET @Path("/last/user/{userId}/exercise/{exerciseId}")
+  @Path("/last/user/{userId}/exercise/{exerciseId}")
   @Transactional
   public Response getLastAnswer(@PathParam("userId") Long userId, @PathParam("exerciseId") Long exerciseId) {
     return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)

@@ -27,6 +27,7 @@ class ExerciseTest {
         assertFalse(ex.isPublished());
         assertTrue(ex.getConcepts().isEmpty());
         assertTrue(ex.getTestCases().isEmpty());
+        assertTrue(ex.getAnswers().isEmpty()); // Vérification ajoutée
     }
 
     // Teste le constructeur par défaut requis par JPA pour l'hydratation
@@ -37,6 +38,7 @@ class ExerciseTest {
         assertNotNull(ex.getCreatedAt());
         assertNotNull(ex.getConcepts());
         assertNotNull(ex.getTestCases());
+        assertNotNull(ex.getAnswers()); // Vérification ajoutée
         assertTrue(ex.getConcepts().isEmpty());
     }
 
@@ -54,7 +56,7 @@ class ExerciseTest {
         assertThrows(NullPointerException.class, () -> new Exercise("T", "D", Difficulty.L1, Language.JAVA, "S", "C", null));
     }
 
-    // Teste la mise à jour du contenu de l'exercice (utilisé par l'IA ou le prof)
+    // Teste la mise à jour du contenu de l'exercice
     @Test
     void testUpdateContent() {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
@@ -139,7 +141,6 @@ class ExerciseTest {
         User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
         Exercise ex = new Exercise("E", "D", Difficulty.L1, Language.JAVA, "S", "C", teacher);
         Concept c1 = new Concept("C1");
-
         List<Concept> concepts = ex.getConcepts();
 
         assertThrows(UnsupportedOperationException.class, () -> concepts.add(c1));
@@ -153,5 +154,15 @@ class ExerciseTest {
         TestCase tc = new TestCase();
 
         assertThrows(UnsupportedOperationException.class, () -> tests.add(tc));
+    }
+
+    // Teste l'encapsulation de la liste des réponses (doit être immuable)
+    @Test
+    void testAnswersEncapsulation() {
+        Exercise ex = new Exercise();
+        List<Answer> answers = ex.getAnswers();
+        Answer answer = new Answer();
+
+        assertThrows(UnsupportedOperationException.class, () -> answers.add(answer));
     }
 }

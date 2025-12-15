@@ -123,6 +123,8 @@ public class Exercise {
   public List<TestCase> getTestCases() { return Collections.unmodifiableList(testCases); }
   public List<Concept> getConcepts() { return Collections.unmodifiableList(concepts); }
 
+  public List<Answer> getAnswers() { return Collections.unmodifiableList(answers); }
+
   public User getCreatedBy() { return createdBy; }
 
   // Justification: Méthode appelée automatiquement par JPA via @PreUpdate

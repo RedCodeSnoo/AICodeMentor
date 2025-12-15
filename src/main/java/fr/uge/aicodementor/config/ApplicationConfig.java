@@ -9,6 +9,8 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server;
 
 @ApplicationScoped
 @ApplicationPath("/")
+// Justification: Classe de configuration détectée et chargée automatiquement par le serveur JAX-RS au démarrage
+@SuppressWarnings("unused")
 @OpenAPIDefinition(
   info = @Info(
     title = "AICodeMentor API",

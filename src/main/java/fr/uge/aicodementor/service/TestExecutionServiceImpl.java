@@ -1,8 +1,10 @@
 package fr.uge.aicodementor.service;
 
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
+import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
 import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.TestCase;
+import fr.uge.aicodementor.service.JavaDynamicCompiler.CompilationException;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.launcher.TestExecutionListener;
@@ -11,14 +13,11 @@ import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.*;
 
-
 @ApplicationScoped
+@SuppressWarnings("unused") // Justification: Injecté via CDI
 public class TestExecutionServiceImpl implements TestExecutionService {
 
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -26,176 +25,115 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   @Override
   public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
     Objects.requireNonNull(studentCode);
-    Objects.requireNonNull(exercise);
     return executeCode(studentCode, exercise.getTestCases());
   }
 
   @Override
-  public SubmissionResultDTO executeCode(String codeToRun, List<TestCase> tests) {
-
-    var future = executor.submit(() -> executeInternal(codeToRun, tests));
-
+  public SubmissionResultDTO executeCode(String code, List<TestCase> tests) {
+    var future = executor.submit(() -> executeInternal(code, tests));
     try {
       return future.get(10, TimeUnit.SECONDS);
     } catch (TimeoutException e) {
-      future.cancel(true); // On essaie d'interrompre le thread
-      return new SubmissionResultDTO(
-        false,
-        "TIMEOUT",
-        "⏱️ Temps écoulé ! Votre code prend trop de temps (> 10s). Vérifiez si vous n'avez pas une boucle infinie (while(true)...).",
-        List.of()
-      );
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Exécution interrompue.", List.of());
-    } catch (ExecutionException e) {
-      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur interne : " + e.getCause().getMessage(), List.of());
+      future.cancel(true);
+      return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (> 10s).", List.of());
+    } catch (Exception e) {
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur : " + e.getMessage(), List.of());
     }
   }
 
-  private SubmissionResultDTO executeInternal(String codeToRun, List<TestCase> tests) {
-    Objects.requireNonNull(codeToRun);
-    Objects.requireNonNull(tests);
+  private SubmissionResultDTO executeInternal(String code, List<TestCase> tests) {
+    if (tests.isEmpty()) return new SubmissionResultDTO(false, "ERROR", "Aucun test.", List.of());
     var className = "Exercise_" + System.nanoTime();
+    var sourceData = prepareSource(className, code, tests);
 
     try {
-      if (tests.isEmpty()) {
-        return new SubmissionResultDTO(false, "ERROR", "Aucun test configuré.", List.of());
-      }
-
-      var sb = new StringBuilder();
-      var imports = new ArrayList<String>();
-      var studentBody = new StringBuilder();
-
-      extractImports(codeToRun, imports, studentBody);
-
-      sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-
-      sb.append("import java.util.*;\n");
-      sb.append("import java.util.stream.*;\n");
-      sb.append("import java.util.function.*;\n");
-      sb.append("import java.util.regex.*;\n");
-      sb.append("import java.math.*;\n");
-      sb.append("import java.lang.reflect.*;\n");
-
-      sb.append("import static java.lang.Math.*;\n");
-      sb.append("import static java.util.Objects.*;\n");
-      sb.append("import static java.util.Arrays.*;\n");
-      sb.append("import static java.util.Collections.*;\n");
-
-      sb.append("import org.junit.jupiter.api.*;\n");
-      sb.append("import static org.junit.jupiter.api.Assertions.*;\n");
-
-      imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
-
-      sb.append("\npublic class ").append(className).append(" {\n\n");
-      sb.append("// --- STUDENT CODE ---\n");
-
-      var lineOffset = sb.toString().lines().count();
-
-      sb.append(studentBody).append("\n\n");
-      sb.append("// --- TESTS ---\n");
-      for (var tc : tests) {
-        sb.append(tc.getJunitCode()).append("\n\n");
-      }
-      sb.append("}\n");
-
-      var fullSource = sb.toString();
-
-      var compiledClass = JavaDynamicCompiler.compile(className, fullSource, lineOffset);
-
-      return runJUnitTests(compiledClass, tests);
-
-    } catch (JavaDynamicCompiler.CompilationException e) {
+      var clazz = JavaDynamicCompiler.compile(className, sourceData.code(), sourceData.offset());
+      return runJUnitTests(clazz, tests);
+    } catch (CompilationException e) {
       return new SubmissionResultDTO(false, "COMPILATION_ERROR", e.getMessage(), List.of());
     } catch (Exception e) {
-      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur système: " + e.getMessage(), List.of());
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", e.getMessage(), List.of());
     }
+  }
+
+  private SourceData prepareSource(String className, String code, List<TestCase> tests) {
+    var sb = new StringBuilder();
+    var imports = new ArrayList<String>();
+    var body = new StringBuilder();
+    extractImports(code, imports, body);
+
+    sb.append("package fr.uge.aicodementor.dynamic;\n\n");
+    addDefaultImports(sb);
+    imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
+
+    sb.append("\npublic class ").append(className).append(" {\n\n// --- STUDENT CODE ---\n");
+    long offset = sb.toString().lines().count();
+
+    sb.append(body).append("\n\n// --- TESTS ---\n");
+    tests.forEach(t -> sb.append(t.getJunitCode()).append("\n\n"));
+    sb.append("}\n");
+    return new SourceData(sb.toString(), offset);
+  }
+
+  private void addDefaultImports(StringBuilder sb) {
+    sb.append("import java.util.*;\nimport java.util.stream.*;\nimport java.util.function.*;\n");
+    sb.append("import java.util.regex.*;\nimport java.math.*;\nimport java.lang.reflect.*;\n");
+    sb.append("import static java.lang.Math.*;\nimport static java.util.Objects.*;\n");
+    sb.append("import static java.util.Arrays.*;\nimport static java.util.Collections.*;\n");
+    sb.append("import org.junit.jupiter.api.*;\nimport static org.junit.jupiter.api.Assertions.*;\n");
   }
 
   private void extractImports(String code, List<String> imports, StringBuilder body) {
     if (code == null) return;
     code.lines().forEach(line -> {
-      var trimmed = line.trim();
-      if (trimmed.startsWith("import ") && trimmed.endsWith(";")) {
-        imports.add(line);
-      } else if (!trimmed.startsWith("package ")) {
-        body.append(line).append("\n");
-      }
+      if (line.trim().startsWith("import ") && line.trim().endsWith(";")) imports.add(line);
+      else if (!line.trim().startsWith("package ")) body.append(line).append("\n");
     });
   }
 
-  private SubmissionResultDTO runJUnitTests(Class<?> testClass, List<TestCase> dbTestCases) {
+  private SubmissionResultDTO runJUnitTests(Class<?> clazz, List<TestCase> tests) {
     var launcher = LauncherFactory.create();
-    var detailedResults = new ArrayList<SubmissionResultDTO.TestResultDTO>();
+    var results = new ArrayList<TestResultDTO>();
+    launcher.registerTestExecutionListeners(createListener(tests, results));
+    launcher.execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectClass(clazz)).build());
 
-    var listener = new TestExecutionListener() {
-      @Override
-      public void executionFinished(TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
-        if (testIdentifier.isTest()) {
-          var methodName = testIdentifier.getDisplayName().replace("()", "");
-
-          var matchedTestCase = dbTestCases.stream()
-            .filter(tc -> tc.getJunitCode().contains(methodName))
-            .findFirst()
-            .orElse(null);
-
-          var testId = matchedTestCase != null ? matchedTestCase.getId() : null;
-
-          String codeToSend = null;
-          if (matchedTestCase != null && matchedTestCase.isVisible()) {
-            codeToSend = matchedTestCase.getJunitCode();
-          }
-
-          var passed = testExecutionResult.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
-          String message = null;
-
-          if (!passed) {
-            var error = testExecutionResult.getThrowable().orElse(null);
-            message = error != null ? error.getMessage() : "Erreur inconnue";
-            if (message == null) message = error.getClass().getSimpleName();
-          } else {
-            message = "Test validé avec succès.";
-          }
-
-          detailedResults.add(new SubmissionResultDTO.TestResultDTO(
-            testId,
-            methodName,
-            passed,
-            message,
-            null,
-            codeToSend
-          ));
-        }
-      }
-    };
-
-    launcher.registerTestExecutionListeners(listener);
-    launcher.execute(LauncherDiscoveryRequestBuilder.request()
-      .selectors(DiscoverySelectors.selectClass(testClass))
-      .build());
-
-    detailedResults.sort(Comparator.comparingInt(res -> {
-      for (int i = 0; i < dbTestCases.size(); i++) {
-        if (dbTestCases.get(i).getJunitCode().contains(res.testName())) {
-          return i;
-        }
+    results.sort(Comparator.comparingInt(r -> {
+      for (int i = 0; i < tests.size(); i++) {
+        if (tests.get(i).getJunitCode().contains(r.testName())) return i;
       }
       return Integer.MAX_VALUE;
     }));
-
-    var globalSuccess = !detailedResults.isEmpty() &&
-      detailedResults.stream().allMatch(SubmissionResultDTO.TestResultDTO::passed);
-
-    var feedback = globalSuccess
-      ? "Tous les tests sont validés. Bravo !"
-      : "Certains tests ont échoué (" + detailedResults.stream().filter(r -> !r.passed()).count() + "/" + detailedResults.size() + ")";
-
-    return new SubmissionResultDTO(
-      globalSuccess,
-      globalSuccess ? "SUCCESS" : "FAILED",
-      feedback,
-      detailedResults
-    );
+    return buildFinalResult(results);
   }
+
+  private TestExecutionListener createListener(List<TestCase> tests, List<TestResultDTO> results) {
+    return new TestExecutionListener() {
+      @Override
+      public void executionFinished(TestIdentifier id, TestExecutionResult res) {
+        if (id.isTest()) results.add(createTestResult(id, res, tests));
+      }
+    };
+  }
+
+  private TestResultDTO createTestResult(TestIdentifier id, TestExecutionResult res, List<TestCase> tests) {
+    var name = id.getDisplayName().replace("()", "");
+    var tc = tests.stream().filter(t -> t.getJunitCode().contains(name)).findFirst().orElse(null);
+    var passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
+    String msg;
+    if (passed) msg = "Test validé.";
+    else {
+      var err = res.getThrowable().orElse(null);
+      msg = (err != null && err.getMessage() != null) ? err.getMessage() : "Erreur inconnue";
+    }
+    return new TestResultDTO(tc != null ? tc.getId() : null, name, passed, msg, null, (tc != null && tc.isVisible()) ? tc.getJunitCode() : null);
+  }
+
+  private SubmissionResultDTO buildFinalResult(List<TestResultDTO> results) {
+    var success = !results.isEmpty() && results.stream().allMatch(TestResultDTO::passed);
+    var failCount = results.stream().filter(r -> !r.passed()).count();
+    var feedback = success ? "Bravo ! Tout est valide." : "Échecs : " + failCount + "/" + results.size();
+    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", feedback, results);
+  }
+
+  private record SourceData(String code, long offset) {}
 }

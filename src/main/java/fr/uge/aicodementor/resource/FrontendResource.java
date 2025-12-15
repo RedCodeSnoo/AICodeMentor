@@ -10,11 +10,8 @@ import java.io.InputStream;
 
 @Path("/")
 @ApplicationScoped
+@SuppressWarnings("unused")
 public class FrontendResource {
-
-  private InputStream getIndex() {
-    return getClass().getResourceAsStream("/META-INF/resources/index.html");
-  }
 
   @GET
   @Path("{path: .*}")
@@ -23,6 +20,6 @@ public class FrontendResource {
     if (path.endsWith(".js") || path.endsWith(".css") || path.endsWith(".png") || path.endsWith(".ico")) {
       return null;
     }
-    return getIndex();
+    return getClass().getResourceAsStream("/META-INF/resources/index.html");
   }
 }

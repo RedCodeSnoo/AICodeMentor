@@ -1,19 +1,9 @@
 package fr.uge.aicodementor.resource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import fr.uge.aicodementor.dto.CreateExercisePromptDTO;
-import fr.uge.aicodementor.dto.ExerciseResponseDTO;
-import fr.uge.aicodementor.dto.HintRequestDTO;
-import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
-import fr.uge.aicodementor.dto.RefineRequestDTO;
-import fr.uge.aicodementor.dto.SubmissionResultDTO;
-import fr.uge.aicodementor.dto.UpdateExerciseDTO;
-import fr.uge.aicodementor.dto.VerifyRequestDTO;
-import fr.uge.aicodementor.entity.Concept;
-import fr.uge.aicodementor.entity.Difficulty;
-import fr.uge.aicodementor.entity.Exercise;
-import fr.uge.aicodementor.entity.Language;
-import fr.uge.aicodementor.entity.TestCase;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import fr.uge.aicodementor.dto.*;
+import fr.uge.aicodementor.entity.*;
 import fr.uge.aicodementor.repository.*;
 import fr.uge.aicodementor.service.LLMService;
 import fr.uge.aicodementor.service.TestExecutionService;
@@ -24,17 +14,16 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
-import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Path("/api/exercises")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
 public class ExerciseResource {
 
   @Inject private ExerciseRepository exerciseRepository;
@@ -49,41 +38,33 @@ public class ExerciseResource {
 
   @POST
   @Operation(summary = "Génère un exercice via LLM")
-  public Response createExercise(@RequestBody CreateExercisePromptDTO dto) {
+  public Response createExercise(CreateExercisePromptDTO dto) {
     Objects.requireNonNull(dto);
-    try {
-      var result = llmService.generateExercise(dto.prompt());
-      return saveExerciseWithTransaction(dto.teacherId(), result);
-    } catch (Exception e) {
-      return Response.status(500).entity("{\"message\":\"Erreur: " + e.getMessage() + "\"}").build();
-    }
+    var result = llmService.generateExercise(dto.prompt());
+    return saveExerciseWithTransaction(dto.teacherId(), result);
   }
 
   @POST
   @Path("/{id}/verify")
   @Operation(summary = "Vérifie le code solution")
-  public Response verifySolution(@PathParam("id") Long id, @RequestBody VerifyRequestDTO dto) {
+  public Response verifySolution(@PathParam("id") Long id, VerifyRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
-
     var exercise = exerciseRepository.findById(id)
-      .orElseThrow(() -> new NotFoundException("Exercice introuvable avec l'ID: " + id));
+      .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
-    try {
-      List<TestCase> tempTests = new ArrayList<>();
-      int order = 1;
-      for (String testCode : dto.testCodes()) {
-        TestCase tc = new TestCase(testCode, order++, true, exercise);
-        tempTests.add(tc);
-      }
-      var result = testExecutionService.executeCode(dto.solutionCode(), tempTests);
-      return Response.ok(result).build();
+    var tempTests = createTempTestCases(dto.testCodes(), exercise);
+    var result = testExecutionService.executeCode(dto.solutionCode(), tempTests);
+    return Response.ok(result).build();
+  }
 
-    } catch (Exception e) {
-      String cleanMsg = e.getMessage() != null ? e.getMessage().replace("java.lang.RuntimeException: ", "") : "Erreur inconnue";
-      var errorResult = new SubmissionResultDTO(false, "ERROR", cleanMsg, List.of());
-      return Response.ok(errorResult).build();
+  private List<TestCase> createTempTestCases(List<String> codes, Exercise exercise) {
+    var list = new ArrayList<TestCase>();
+    int order = 1;
+    for (String code : codes) {
+      list.add(new TestCase(code, order++, true, exercise));
     }
+    return list;
   }
 
   @POST
@@ -91,208 +72,197 @@ public class ExerciseResource {
   public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(request);
+    var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercise not found"));
 
-    var exercise = exerciseRepository.findById(id)
-      .orElseThrow(() -> new NotFoundException("Exercise not found"));
-
-    var answerOpt = answerRepository.findLatestByExerciseAndUser(id, request.userId());
-    Long resultIdToUpdate = null;
-
-    if (answerOpt.isPresent()) {
-      var answer = answerOpt.get();
-
-      var targetResultOpt = answer.getResults().stream()
-        .filter(res -> res.getTestCase().getId().equals(request.testCaseId()))
-        .findFirst();
-
-      if (targetResultOpt.isPresent()) {
-        var answerResult = targetResultOpt.get();
-        resultIdToUpdate = answerResult.getId(); // On garde l'ID
-
-        // Optimisation : Si l'indice existe déjà, on le renvoie direct (pas d'appel IA)
-        if (answerResult.getHint() != null
-          && !answerResult.getHint().equals("Pas d'indice.")
-          && !answerResult.getHint().isEmpty()) {
-          return answerResult.getHint();
-        }
-      }
-    }
+    var cachedHint = findCachedHint(id, request.userId(), request.testCaseId());
+    if (cachedHint != null) return cachedHint;
 
     var newHint = llmService.generateHint(
-      exercise.getDescription(),
-      exercise.getSolutionCode(),
-      request.studentCode(),
-      request.failingTestCode(),
-      request.errorMessage()
+      exercise.getDescription(), exercise.getSolutionCode(),
+      request.studentCode(), request.failingTestCode(), request.errorMessage()
     );
-
-    if (resultIdToUpdate != null) {
-      answerRepository.saveHint(resultIdToUpdate, newHint);
-    }
-
+    saveHintIfPossible(id, request.userId(), request.testCaseId(), newHint);
     return newHint;
+  }
+
+  private String findCachedHint(Long exId, Long userId, Long tcId) {
+    return answerRepository.findLatestByExerciseAndUser(exId, userId)
+      .flatMap(a -> a.getResults().stream().filter(r -> r.getTestCase().getId().equals(tcId)).findFirst())
+      .filter(r -> r.getHint() != null && !r.getHint().equals("Pas d'indice.") && !r.getHint().isBlank())
+      .map(AnswerResult::getHint)
+      .orElse(null);
+  }
+
+  private void saveHintIfPossible(Long exId, Long userId, Long tcId, String hint) {
+    answerRepository.findLatestByExerciseAndUser(exId, userId)
+      .flatMap(a -> a.getResults().stream().filter(r -> r.getTestCase().getId().equals(tcId)).findFirst())
+      .ifPresent(r -> answerRepository.saveHint(r.getId(), hint));
   }
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
   public Response saveExerciseWithTransaction(Long teacherId, LLMGenerationResultDTO result) {
-    Objects.requireNonNull(teacherId);
-    Objects.requireNonNull(result);
-    var creator = userRepository.findById(teacherId).orElseThrow();
+    var creator = userRepository.findById(teacherId).orElseThrow(() -> new NotFoundException("Professeur introuvable"));
     var newExercise = new Exercise(
       result.title(), result.description(), Difficulty.valueOf(result.difficulty()),
       Language.valueOf(result.language()), result.functionSignature(), result.solutionCode(), creator
     );
-
-    for (var cName : result.concepts()) {
-      var safeName = cName.trim();
-      if (safeName.isBlank()) continue;
-      var c = conceptRepository.findByName(safeName)
-        .orElseGet(() -> conceptRepository.save(new Concept(safeName)));
-      newExercise.addConcept(c);
-    }
-
+    saveConcepts(newExercise, result.concepts());
     var saved = exerciseRepository.save(newExercise);
-    var order = 1;
-    for (var tc : result.testCases()) {
-      testCaseRepository.save(new TestCase(tc.junitCode(), order++, tc.visible(), saved));
-    }
+    saveTestCases(saved, result.testCases());
     return Response.status(Response.Status.CREATED).entity(ExerciseResponseDTO.fromEntity(saved)).build();
   }
 
   @POST
   @Path("/{id}/refine")
-  public Response refineExercise(@PathParam("id") Long id, @RequestBody RefineRequestDTO dto) {
+  public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
-    try {
-      var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
-      String result = null;
+    var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+    String result = dispatchRefinement(ex, dto);
 
-      switch (dto.targetType()) {
-        case "TITLE" -> {
-          result = llmService.refineTitle(ex.getTitle(), dto.instruction());
-          updateExerciseTitle(id, result);
-        }
-        case "DESCRIPTION" -> {
-          result = llmService.refineDescription(ex.getDescription(), dto.instruction());
-          updateExerciseDescription(id, result);
-        }
-        case "SIGNATURE" -> {
-          result = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
-          updateExerciseSignature(id, result);
-        }
-        case "SOLUTION" -> {
-          var currentCode = (dto.currentContent() != null && !dto.currentContent().isBlank()) ? dto.currentContent() : ex.getSolutionCode();
-          result = llmService.refineSolution(currentCode, ex.getFunctionSignature(), dto.instruction());
-          updateExerciseSolution(id, result);
-        }
-        case "TEST" -> {
-          String codeToRefine;
-          var isNewTest = false;
-          if (dto.currentContent() != null && !dto.currentContent().isBlank()) {
-            codeToRefine = dto.currentContent();
-            if (dto.targetId() == null || dto.targetId() <= 0) isNewTest = true;
-          } else {
-            if (dto.targetId() == null) return Response.status(400).entity("ID test requis").build();
-            var tc = testCaseRepository.findById(dto.targetId()).orElseThrow();
-            codeToRefine = tc.getJunitCode();
-          }
-          result = llmService.refineTest(codeToRefine, ex.getDescription(), ex.getFunctionSignature(), ex.getDescription(), dto.instruction());
-          if (!isNewTest) {
-            updateTestCaseCode(dto.targetId(), result);
-          }
-        }
-      }
-      var jsonRes = mapper.createObjectNode();
-      jsonRes.put("result", result);
-      return Response.ok(jsonRes).build();
-    } catch (Exception e) {
-      return Response.status(500).entity("{\"message\":\"" + e.getMessage() + "\"}").build();
+    ObjectNode jsonRes = mapper.createObjectNode();
+    jsonRes.put("result", result);
+    return Response.ok(jsonRes).build();
+  }
+
+  private String dispatchRefinement(Exercise ex, RefineRequestDTO dto) {
+    return switch (dto.targetType()) {
+      case "TITLE" -> handleRefineTitle(ex, dto);
+      case "DESCRIPTION" -> handleRefineDescription(ex, dto);
+      case "SIGNATURE" -> handleRefineSignature(ex, dto);
+      case "SOLUTION" -> handleRefineSolution(ex, dto);
+      case "TEST" -> handleRefineTest(ex, dto);
+      default -> throw new BadRequestException("Type de modification inconnu");
+    };
+  }
+
+  private String handleRefineTitle(Exercise ex, RefineRequestDTO dto) {
+    var res = llmService.refineTitle(ex.getTitle(), dto.instruction());
+    updateExerciseTitle(ex.getId(), res);
+    return res;
+  }
+
+  private String handleRefineDescription(Exercise ex, RefineRequestDTO dto) {
+    var res = llmService.refineDescription(ex.getDescription(), dto.instruction());
+    updateExerciseDescription(ex.getId(), res);
+    return res;
+  }
+
+  private String handleRefineSignature(Exercise ex, RefineRequestDTO dto) {
+    var res = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
+    updateExerciseSignature(ex.getId(), res);
+    return res;
+  }
+
+  private String handleRefineSolution(Exercise ex, RefineRequestDTO dto) {
+    var content = (dto.currentContent() != null && !dto.currentContent().isBlank()) ? dto.currentContent() : ex.getSolutionCode();
+    var res = llmService.refineSolution(content, ex.getFunctionSignature(), dto.instruction());
+    updateExerciseSolution(ex.getId(), res);
+    return res;
+  }
+
+  private String handleRefineTest(Exercise ex, RefineRequestDTO dto) {
+    String code;
+    if (dto.currentContent() != null && !dto.currentContent().isBlank()) {
+      code = dto.currentContent();
+    } else {
+      if (dto.targetId() == null) throw new BadRequestException("ID test requis");
+      code = testCaseRepository.findById(dto.targetId()).orElseThrow().getJunitCode();
     }
+    var res = llmService.refineTest(code, ex.getDescription(), ex.getFunctionSignature(), ex.getDescription(), dto.instruction());
+    if (dto.targetId() != null && dto.targetId() > 0) updateTestCaseCode(dto.targetId(), res);
+    return res;
   }
 
   @Transactional
-  public void updateExerciseTitle(Long id, String newTitle) {
+  public void updateExerciseTitle(Long id, String val) {
     var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(newTitle, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+    ex.updateContent(val, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public void updateExerciseSolution(Long id, String newSolution) {
+  public void updateExerciseSolution(Long id, String val) {
     var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), newSolution);
+    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), val);
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public void updateExerciseSignature(Long id, String newSignature) {
+  public void updateExerciseSignature(Long id, String val) {
     var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), newSignature, ex.getSolutionCode());
+    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), val, ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public void updateExerciseDescription(Long id, String newDesc) {
+  public void updateExerciseDescription(Long id, String val) {
     var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), newDesc, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
+    ex.updateContent(ex.getTitle(), val, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
     exerciseRepository.save(ex);
   }
 
   @Transactional
-  public void updateTestCaseCode(Long testId, String newCode) {
-    testCaseRepository.updateJunitCode(testId, newCode);
+  public void updateTestCaseCode(Long id, String val) {
+    testCaseRepository.updateJunitCode(id, val);
   }
 
   @GET
   public Response getAllExercises() {
-    var dtos = exerciseRepository.findAll().stream()
-      .map(ExerciseResponseDTO::fromEntity)
-      .collect(Collectors.toList());
-    return Response.ok(dtos).build();
+    return Response.ok(exerciseRepository.findAll().stream().map(ExerciseResponseDTO::fromEntity).toList()).build();
   }
 
   @GET @Path("/{id}")
   public Response getById(@PathParam("id") Long id) {
-    return exerciseRepository.findById(id)
-      .map(ExerciseResponseDTO::fromEntity)
-      .map(dto -> Response.ok(dto).build())
-      .orElse(Response.status(404).build());
+    return exerciseRepository.findById(id).map(ExerciseResponseDTO::fromEntity)
+      .map(dto -> Response.ok(dto).build()).orElse(Response.status(404).build());
   }
 
   @GET @Path("/teacher/{teacherId}")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
-    var dtos = exerciseRepository.findByTeacherId(teacherId).stream()
-      .map(ExerciseResponseDTO::fromEntity)
-      .collect(Collectors.toList());
-    return Response.ok(dtos).build();
+    return Response.ok(exerciseRepository.findByTeacherId(teacherId).stream().map(ExerciseResponseDTO::fromEntity).toList()).build();
   }
 
-  @GET
-  @Path("/user/{userId}/solved")
+  @GET @Path("/user/{userId}/solved")
   public Response getSolvedExerciseIds(@PathParam("userId") Long userId) {
-    var solvedIds = answerRepository.findSolvedExerciseIdsByUser(userId);
-    return Response.ok(solvedIds).build();
+    return Response.ok(answerRepository.findSolvedExerciseIdsByUser(userId)).build();
   }
 
   @PUT @Path("/{id}") @Transactional
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
-    var exercise = exerciseRepository.findById(id).orElseThrow();
-    exercise.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
-    exercise.setPublished(dto.published());
-    exercise.clearConcepts();
-    for (var cName : dto.concepts()) {
+    var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+    ex.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
+    ex.setPublished(dto.published());
+
+    saveConcepts(ex, dto.concepts());
+    testCaseRepository.delete(id);
+    ex.clearTestCases();
+    saveTestCasesFromDto(ex, dto.testCases());
+
+    return Response.ok(ExerciseResponseDTO.fromEntity(ex)).build();
+  }
+
+  private void saveConcepts(Exercise ex, List<String> concepts) {
+    ex.clearConcepts();
+    for (var cName : concepts) {
       if (cName.isBlank()) continue;
       var c = conceptRepository.findByName(cName).orElseGet(() -> conceptRepository.save(new Concept(cName)));
-      exercise.addConcept(c);
+      ex.addConcept(c);
     }
-    testCaseRepository.delete(id);
-    exercise.clearTestCases();
+  }
+
+  private void saveTestCases(Exercise ex, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
     int order = 1;
-    for (var tcDto : dto.testCases()) {
-      testCaseRepository.save(new TestCase(tcDto.junitCode(), order++, tcDto.visible(), exercise));
+    for (var tc : tests) {
+      testCaseRepository.save(new TestCase(tc.junitCode(), order++, tc.visible(), ex));
     }
-    return Response.ok(ExerciseResponseDTO.fromEntity(exercise)).build();
+  }
+
+  private void saveTestCasesFromDto(Exercise ex, List<UpdateExerciseDTO.TestCaseDTO> tests) {
+    int order = 1;
+    for (var tcDto : tests) {
+      testCaseRepository.save(new TestCase(tcDto.junitCode(), order++, tcDto.visible(), ex));
+    }
   }
 
   @DELETE @Path("/{id}") @Transactional

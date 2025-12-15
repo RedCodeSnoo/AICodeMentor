@@ -12,13 +12,15 @@ import java.util.Optional;
 
 @ApplicationScoped
 public class ConceptRepository {
+
   @PersistenceContext(unitName = "aicodementorPU")
-  private EntityManager em;
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
+  private EntityManager entityManager;
 
   public Optional<Concept> findByName(String name) {
     Objects.requireNonNull(name);
     try {
-      return Optional.of(em.createQuery("SELECT c FROM Concept c WHERE c.name = :name", Concept.class)
+      return Optional.of(entityManager.createQuery("SELECT c FROM Concept c WHERE c.name = :name", Concept.class)
         .setParameter("name", name)
         .getSingleResult());
     } catch (NoResultException e) {
@@ -30,10 +32,10 @@ public class ConceptRepository {
   public Concept save(Concept concept) {
     Objects.requireNonNull(concept);
     if (concept.getId() == null) {
-      em.persist(concept);
+      entityManager.persist(concept);
       return concept;
     } else {
-      return em.merge(concept);
+      return entityManager.merge(concept);
     }
   }
 }
