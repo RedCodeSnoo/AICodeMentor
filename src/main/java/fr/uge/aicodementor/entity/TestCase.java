@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +26,7 @@ public class TestCase {
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
+  @JsonIgnore
   private Exercise exercise;
 
   // Justification: Hibernate injecte sa propre implémentation de List, ce champ ne doit pas être final
