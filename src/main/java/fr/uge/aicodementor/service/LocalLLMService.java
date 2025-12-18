@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 public class LocalLLMService implements LLMService {
 
   private static final Logger LOGGER = Logger.getLogger(LocalLLMService.class.getName());
-  private static final int POOL_SIZE = 2;
+  private static final int POOL_SIZE = 1;
   private static final int MAX_RETRIES = 3;
   private static final int TIMEOUT = 90;
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
