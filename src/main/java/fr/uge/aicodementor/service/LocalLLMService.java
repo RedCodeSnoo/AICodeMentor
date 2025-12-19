@@ -22,6 +22,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 @SuppressWarnings("unused")
@@ -95,20 +96,98 @@ public class LocalLLMService implements LLMService {
     }
   }
 
-  private LLMGenerationResultDTO runGenerationTasks(Skeleton skel, int nbTests) throws InterruptedException, ExecutionException {
-    try (var scope = Executors.newVirtualThreadPerTaskExecutor()) {
-      var fSol = scope.submit(() -> generateSolution(skel));
-      var fTest = scope.submit(() -> generateTests(skel, nbTests));
-      return new LLMGenerationResultDTO(
-        skel.title(), skel.description(), skel.difficulty(), skel.language(),
-        skel.functionSignature(), fSol.get(), skel.concepts(), fTest.get()
-      );
-    }
+  @Override
+  public String modifyExercise(String targetType, String instruction, String currentContent, ExerciseContext context) {
+    Objects.requireNonNull(targetType);
+    Objects.requireNonNull(instruction);
+
+    return switch (targetType) {
+      case "TITLE" -> refineTitle(currentContent, instruction);
+      case "DESCRIPTION" -> refineDescription(currentContent, instruction);
+      case "SIGNATURE" -> refineSignature(currentContent, context.solutionCode(), instruction);
+      case "SOLUTION" -> refineSolution(currentContent, context.signature(), instruction);
+      case "TEST" -> refineTest(currentContent, context.solutionCode(), context.existingTests(), instruction);
+      case "ADD_TEST" -> generateNewTest(context.signature(), context.solutionCode(), context.existingTests(), instruction);
+      default -> throw new IllegalArgumentException("Type de modification inconnu : " + targetType);
+    };
   }
 
-  private RuntimeException unwrapException(ExecutionException e) {
-    LOGGER.log(Level.SEVERE, "❌ Erreur critique LLM", e.getCause());
-    return new LLMException("Echec de la génération IA", e.getCause());
+  // --- LOGIQUE INTERNE DE MODIFICATION ---
+
+  private String refineTitle(String cur, String inst) {
+    var raw = queryRaw("Rename exercise in French. Max 10 words. OUTPUT ONLY TITLE.",
+      "Title: " + cur + "\nInstruction: " + inst, 128, 0.7f);
+
+    return cleanFiller(raw)
+      .replaceAll("(?i)^(titre|title)\\s*:\\s*", "")
+      .replace("\"", "")
+      .trim();
+  }
+
+  private String refineDescription(String cur, String inst) {
+    return cleanFiller(queryRaw("Rewrite text in French. Output ONLY new text.",
+      "Original:\n" + cur + "\nInstruction:\n" + inst, 1024, 0.7f)).replace("```", "").trim();
+  }
+
+  private String refineSignature(String curSig, String solution, String inst) {
+    var prompt = """
+        Role: Java Architect.
+        Task: Modify the method signature.
+        CONSTRAINT: The new signature MUST remain compatible with the provided Solution Body.
+        Output ONLY the Java signature (static method).
+        """;
+    var usr = String.format("Current Sig:\n%s\nReference Solution:\n%s\nInstruction:\n%s", curSig, solution, inst);
+    return extractJava(cleanFiller(queryRaw(prompt, usr, 256, 0.2f))).replace(";", "").trim();
+  }
+
+  private String refineSolution(String code, String sig, String inst) {
+    var usr = String.format("Signature (DO NOT CHANGE):\n%s\nCurrent Code:\n%s\nInstruction:\n%s", sig, code, inst);
+    return cleanWrapper(extractJava(queryRaw(IMPLICIT_IMPORTS + PROMPT_REFINE_SOL, usr, 2048, 0.2f)));
+  }
+
+  private String refineTest(String targetTest, String solution, List<String> otherTests, String inst) {
+    var prompt = IMPLICIT_IMPORTS + """
+        \nRole: QA Engineer.
+        Task: Modify the provided JUnit test.
+        RULES:
+        1. Test the Reference Solution provided.
+        2. Ensure the logic is unique and DOES NOT duplicate the 'Other Existing Tests'.
+        3. Output ONLY the @Test method.
+        """;
+
+    var others = otherTests.stream()
+      .filter(t -> !t.equals(targetTest))
+      .collect(Collectors.joining("\n---\n"));
+
+    var usr = String.format("Reference Solution:\n%s\n\nOther Existing Tests (DO NOT COPY):\n%s\n\nTest to Modify:\n%s\n\nInstruction:\n%s",
+      solution, others, targetTest, inst);
+
+    return extractJava(queryRaw(prompt, usr, 2048, 0.4f))
+      .replaceAll("import .*?;", "").trim();
+  }
+
+  private String generateNewTest(String signature, String solution, List<String> existingTests, String instruction) {
+    var name = extractMethodName(signature);
+    var others = String.join("\n---\n", existingTests);
+
+    var prompt = IMPLICIT_IMPORTS + """
+        \nRole: QA Engineer.
+        Task: Write EXACTLY ONE new JUnit 5 test method for method '%s' based on the user instruction.
+        
+        INSTRUCTION:
+        %s
+        
+        CRITICAL RULES:
+        1. Test the Reference Solution provided below.
+        2. CHECK 'Existing Tests' and DO NOT generate a duplicate test case.
+        3. Output ONLY the @Test method.
+        4. Method signature: public void testName() throws Exception.
+        """.formatted(name, instruction);
+
+    var usr = "Reference Solution:\n" + solution + "\n\nExisting Tests (Avoid Duplicates):\n" + others;
+
+    return extractJava(queryRaw(prompt, usr, 1024, 0.5f))
+      .replaceAll("import .*?;", "").trim();
   }
 
   @Override
@@ -129,36 +208,22 @@ public class LocalLLMService implements LLMService {
     return cleanFiller(queryRaw(PROMPT_HINT_SYSTEM, usr, 256, 0.7f));
   }
 
-  @Override
-  public String refineTitle(String cur, String inst) {
-    return cleanFiller(queryRaw("Rename exercise in French. Max 10 words. OUTPUT ONLY TITLE.",
-      "Title: " + cur + "\nInstruction: " + inst, 128, 0.7f));
+  // --- PRIVATE METHODS FOR GENERATION ---
+
+  private LLMGenerationResultDTO runGenerationTasks(Skeleton skel, int nbTests) throws InterruptedException, ExecutionException {
+    try (var scope = Executors.newVirtualThreadPerTaskExecutor()) {
+      var fSol = scope.submit(() -> generateSolution(skel));
+      var fTest = scope.submit(() -> generateTests(skel, nbTests));
+      return new LLMGenerationResultDTO(
+        skel.title(), skel.description(), skel.difficulty(), skel.language(),
+        skel.functionSignature(), fSol.get(), skel.concepts(), fTest.get()
+      );
+    }
   }
 
-  @Override
-  public String refineDescription(String cur, String inst) {
-    return cleanFiller(queryRaw("Rewrite text in French. Output ONLY new text.",
-      "Original:\n" + cur + "\nInstruction:\n" + inst, 1024, 0.7f));
-  }
-
-  @Override
-  public String refineSignature(String cur, String inst) {
-    var res = queryRaw("Modify Java signature. Output ONLY signature. MUST be STATIC. Use INTERFACES (Map, List) not concrete types.",
-      "Sig: " + cur + "\nInst: " + inst, 256, 0.2f);
-    return cleanFiller(res).replace(";", "").trim();
-  }
-
-  @Override
-  public String refineSolution(String code, String sig, String inst) {
-    var usr = String.format("Sig:\n%s\nCode:\n%s\nInst:\n%s", sig, code, inst);
-    return cleanWrapper(extractJava(queryRaw(IMPLICIT_IMPORTS + PROMPT_REFINE_SOL, usr, 2048, 0.2f)));
-  }
-
-  @Override
-  public String refineTest(String test, String ctx, String sig, String desc, String inst) {
-    var prompt = IMPLICIT_IMPORTS + "\nModify JUnit test. Output ONLY @Test method.";
-    return extractJava(queryRaw(prompt, "Test:\n" + test + "\nInst:\n" + inst, 2048, 0.4f))
-      .replaceAll("import .*?;", "").trim();
+  private RuntimeException unwrapException(ExecutionException e) {
+    LOGGER.log(Level.SEVERE, "❌ Erreur critique LLM", e.getCause());
+    return new LLMException("Echec de la génération IA", e.getCause());
   }
 
   private Skeleton generateSkeleton(String prompt) {
@@ -168,7 +233,7 @@ public class LocalLLMService implements LLMService {
 
   private Skeleton mapJsonToSkeleton(JsonNode json) {
     var sig = json.path("functionSignature").asText("void todo()").replace(";", "").trim();
-    if (!sig.contains("static")) sig = "public static " + sig; // Safety
+    if (!sig.contains("static")) sig = "public static " + sig;
     var concepts = new ArrayList<String>();
     json.path("concepts").forEach(n -> concepts.add(n.asText()));
     return new Skeleton(
@@ -247,6 +312,7 @@ public class LocalLLMService implements LLMService {
   }
 
   private String extractJava(String t) {
+    if (t == null) return "";
     var m = Pattern.compile("```java(.*?)```", Pattern.DOTALL).matcher(t);
     return m.find() ? m.group(1).trim() : t.replace("```", "").trim();
   }
@@ -276,13 +342,10 @@ public class LocalLLMService implements LLMService {
   private record Skeleton(String title, String description, String difficulty, String language, String functionSignature, List<String> concepts) {}
 
   public static class LLMException extends RuntimeException {
-
-    public LLMException(String m, Throwable c) {
-      super(m, c);
-    }
+    public LLMException(String m, Throwable c) { super(m, c); }
   }
 
-  // --- CONSTANTES PROMPTS (IDENTIQUES À TON FICHIER ORIGINAL) ---
+  // --- CONSTANTES PROMPTS ---
 
   private static final String IMPLICIT_IMPORTS = """
       CONTEXT - EXECUTION ENVIRONMENT:

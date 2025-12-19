@@ -2,7 +2,6 @@ package fr.uge.aicodementor.service;
 
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
-import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.entity.TestCase;
 import fr.uge.aicodementor.service.JavaDynamicCompiler.CompilationException;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -21,12 +20,6 @@ import java.util.concurrent.*;
 public class TestExecutionServiceImpl implements TestExecutionService {
 
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-
-  @Override
-  public SubmissionResultDTO executeCode(String studentCode, Exercise exercise) {
-    Objects.requireNonNull(studentCode);
-    return executeCode(studentCode, exercise.getTestCases());
-  }
 
   @Override
   public SubmissionResultDTO executeCode(String code, List<TestCase> tests) {

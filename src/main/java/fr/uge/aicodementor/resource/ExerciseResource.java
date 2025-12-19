@@ -18,12 +18,13 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Path("/api/exercises")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
+@SuppressWarnings("unused")
 public class ExerciseResource {
 
   @Inject private ExerciseRepository exerciseRepository;
@@ -114,97 +115,52 @@ public class ExerciseResource {
 
   @POST
   @Path("/{id}/refine")
+  @Transactional
   public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
+
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
-    String result = dispatchRefinement(ex, dto);
+
+    List<String> existingTests = ex.getTestCases().stream()
+      .map(TestCase::getJunitCode)
+      .collect(Collectors.toList());
+
+    var context = new LLMService.ExerciseContext(
+      ex.getDescription(),
+      ex.getFunctionSignature(),
+      ex.getSolutionCode(),
+      existingTests
+    );
+
+    String contentToRefine = dto.currentContent();
+    if (contentToRefine == null || contentToRefine.isBlank()) {
+      if ("TEST".equals(dto.targetType())) {
+        if (dto.targetId() != null && dto.targetId() > 0) {
+          contentToRefine = testCaseRepository.findById(dto.targetId())
+            .map(TestCase::getJunitCode)
+            .orElse("");
+        }
+      } else {
+        contentToRefine = resolveCurrentContent(ex, dto.targetType());
+      }
+    }
+
+    String result = llmService.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
 
     ObjectNode jsonRes = mapper.createObjectNode();
     jsonRes.put("result", result);
     return Response.ok(jsonRes).build();
   }
 
-  private String dispatchRefinement(Exercise ex, RefineRequestDTO dto) {
-    return switch (dto.targetType()) {
-      case "TITLE" -> handleRefineTitle(ex, dto);
-      case "DESCRIPTION" -> handleRefineDescription(ex, dto);
-      case "SIGNATURE" -> handleRefineSignature(ex, dto);
-      case "SOLUTION" -> handleRefineSolution(ex, dto);
-      case "TEST" -> handleRefineTest(ex, dto);
-      default -> throw new BadRequestException("Type de modification inconnu");
+  private String resolveCurrentContent(Exercise ex, String targetType) {
+    return switch (targetType) {
+      case "TITLE" -> ex.getTitle();
+      case "DESCRIPTION" -> ex.getDescription();
+      case "SIGNATURE" -> ex.getFunctionSignature();
+      case "SOLUTION" -> ex.getSolutionCode();
+      default -> "";
     };
-  }
-
-  private String handleRefineTitle(Exercise ex, RefineRequestDTO dto) {
-    var res = llmService.refineTitle(ex.getTitle(), dto.instruction());
-    updateExerciseTitle(ex.getId(), res);
-    return res;
-  }
-
-  private String handleRefineDescription(Exercise ex, RefineRequestDTO dto) {
-    var res = llmService.refineDescription(ex.getDescription(), dto.instruction());
-    updateExerciseDescription(ex.getId(), res);
-    return res;
-  }
-
-  private String handleRefineSignature(Exercise ex, RefineRequestDTO dto) {
-    var res = llmService.refineSignature(ex.getFunctionSignature(), dto.instruction());
-    updateExerciseSignature(ex.getId(), res);
-    return res;
-  }
-
-  private String handleRefineSolution(Exercise ex, RefineRequestDTO dto) {
-    var content = (dto.currentContent() != null && !dto.currentContent().isBlank()) ? dto.currentContent() : ex.getSolutionCode();
-    var res = llmService.refineSolution(content, ex.getFunctionSignature(), dto.instruction());
-    updateExerciseSolution(ex.getId(), res);
-    return res;
-  }
-
-  private String handleRefineTest(Exercise ex, RefineRequestDTO dto) {
-    String code;
-    if (dto.currentContent() != null && !dto.currentContent().isBlank()) {
-      code = dto.currentContent();
-    } else {
-      if (dto.targetId() == null) throw new BadRequestException("ID test requis");
-      code = testCaseRepository.findById(dto.targetId()).orElseThrow().getJunitCode();
-    }
-    var res = llmService.refineTest(code, ex.getDescription(), ex.getFunctionSignature(), ex.getDescription(), dto.instruction());
-    if (dto.targetId() != null && dto.targetId() > 0) updateTestCaseCode(dto.targetId(), res);
-    return res;
-  }
-
-  @Transactional
-  public void updateExerciseTitle(Long id, String val) {
-    var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(val, ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-    exerciseRepository.save(ex);
-  }
-
-  @Transactional
-  public void updateExerciseSolution(Long id, String val) {
-    var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), val);
-    exerciseRepository.save(ex);
-  }
-
-  @Transactional
-  public void updateExerciseSignature(Long id, String val) {
-    var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), ex.getDescription(), ex.getDifficulty(), ex.getLanguage(), val, ex.getSolutionCode());
-    exerciseRepository.save(ex);
-  }
-
-  @Transactional
-  public void updateExerciseDescription(Long id, String val) {
-    var ex = exerciseRepository.findById(id).orElseThrow();
-    ex.updateContent(ex.getTitle(), val, ex.getDifficulty(), ex.getLanguage(), ex.getFunctionSignature(), ex.getSolutionCode());
-    exerciseRepository.save(ex);
-  }
-
-  @Transactional
-  public void updateTestCaseCode(Long id, String val) {
-    testCaseRepository.updateJunitCode(id, val);
   }
 
   @GET
@@ -231,10 +187,12 @@ public class ExerciseResource {
   @PUT @Path("/{id}") @Transactional
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
+
     ex.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
     ex.setPublished(dto.published());
 
     saveConcepts(ex, dto.concepts());
+
     testCaseRepository.delete(id);
     ex.clearTestCases();
     saveTestCasesFromDto(ex, dto.testCases());
