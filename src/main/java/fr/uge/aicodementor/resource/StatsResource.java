@@ -15,7 +15,7 @@ import jakarta.ws.rs.core.Response;
 import java.time.LocalDate;
 import java.util.List;
 
-@Path("/api/stats")
+@Path("/stats")
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 @SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS

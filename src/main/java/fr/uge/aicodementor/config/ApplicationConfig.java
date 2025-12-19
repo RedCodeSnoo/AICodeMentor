@@ -8,7 +8,7 @@ import org.eclipse.microprofile.openapi.annotations.info.Info;
 import org.eclipse.microprofile.openapi.annotations.servers.Server;
 
 @ApplicationScoped
-@ApplicationPath("/")
+@ApplicationPath("/api")
 // Justification: Classe de configuration détectée et chargée automatiquement par le serveur JAX-RS au démarrage
 @SuppressWarnings("unused")
 @OpenAPIDefinition(
