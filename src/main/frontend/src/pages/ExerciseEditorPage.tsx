@@ -73,7 +73,7 @@ const GlobalRefineBar = ({
     <div className="box has-background-info-light mb-5" style={{ borderLeft: '5px solid #3298dc' }}>
         <div className="columns is-vcentered">
             <div className="column is-narrow">
-                <label className="label mb-0">🤖 Assistant IA :</label>
+                <label className="label mb-0 has-text-info-dark">🤖 Assistant IA :</label>
             </div>
 
             {/* SÉLECTEUR DE CIBLE */}
