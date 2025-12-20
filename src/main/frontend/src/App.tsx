@@ -152,8 +152,8 @@ function ExerciseList() {
 
                 {/* --- ZONE GENERATION IA (Teacher Only) --- */}
                 {currentUser.role === 'TEACHER' && (
-                    <div className="box mb-6 has-background-white-ter">
-                        <h2 className="title is-4">✨ Générateur d'Exercice IA</h2>
+                    <div className="box mb-6 has-background-info-light" style={{ borderLeft: '5px solid #3298dc' }}>
+                        <h2 className="title is-4 has-text-info-dark">✨ Générateur d'Exercice IA</h2>
 
                         {isSubmitting ? (
                             <div className="message is-dark">
