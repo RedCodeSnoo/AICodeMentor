@@ -1,132 +1,244 @@
 package fr.uge.aicodementor.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
 import fr.uge.aicodementor.entity.TestCase;
-import fr.uge.aicodementor.service.JavaDynamicCompiler.CompilationException;
 import jakarta.enterprise.context.ApplicationScoped;
-import org.junit.platform.engine.TestExecutionResult;
-import org.junit.platform.launcher.TestExecutionListener;
-import org.junit.platform.launcher.TestIdentifier;
-import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
-import org.junit.platform.launcher.core.LauncherFactory;
-import org.junit.platform.engine.discovery.DiscoverySelectors;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
-@SuppressWarnings("unused") // Justification: Injecté via CDI
+@SuppressWarnings("unused")
 public class TestExecutionServiceImpl implements TestExecutionService {
 
-  private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+  private static final Logger LOGGER = Logger.getLogger(TestExecutionServiceImpl.class.getName());
+  private static final String RUNNER_CLASS = "ExerciseRunner";
+  private static final long TIMEOUT_SEC = 10;
+  private final ObjectMapper mapper = new ObjectMapper();
+
+  private static final List<String> DEFAULT_IMPORTS = List.of(
+    "import java.util.*;", "import java.util.stream.*;", "import java.util.function.*;",
+    "import java.util.regex.*;", "import java.math.*;", "import java.io.*;",
+    "import java.time.*;", "import java.lang.reflect.*;", "import static java.lang.Math.*;",
+    "import static java.util.Objects.*;", "import static java.util.Arrays.*;",
+    "import static java.util.Collections.*;", "import org.junit.jupiter.api.*;",
+    "import static org.junit.jupiter.api.Assertions.*;", "import org.junit.platform.launcher.*;",
+    "import org.junit.platform.launcher.core.*;", "import org.junit.platform.engine.discovery.*;",
+    "import org.junit.platform.engine.*;"
+  );
 
   @Override
-  public SubmissionResultDTO executeCode(String code, List<TestCase> tests) {
-    var future = executor.submit(() -> executeInternal(code, tests));
+  public SubmissionResultDTO executeCode(String studentCode, List<TestCase> tests) {
+    if (tests == null || tests.isEmpty()) {
+      return new SubmissionResultDTO(false, "ERROR", "Aucun test à exécuter.", List.of());
+    }
+    Path tempDir = null;
     try {
-      return future.get(10, TimeUnit.SECONDS);
-    } catch (TimeoutException e) {
-      future.cancel(true);
-      return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (> 10s).", List.of());
+      tempDir = Files.createTempDirectory("aicodementor_exec_");
+      return processExecution(tempDir, studentCode, tests);
     } catch (Exception e) {
-      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur : " + e.getMessage(), List.of());
+      LOGGER.log(Level.SEVERE, "Erreur execution", e);
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur système : " + e.getMessage(), List.of());
+    } finally {
+      deleteDirectory(tempDir);
     }
   }
 
-  private SubmissionResultDTO executeInternal(String code, List<TestCase> tests) {
-    if (tests.isEmpty()) return new SubmissionResultDTO(false, "ERROR", "Aucun test.", List.of());
-    var className = "Exercise_" + System.nanoTime();
-    var sourceData = prepareSource(className, code, tests);
+  private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
+    var generated = generateSource(code, tests);
+    var sourcePath = dir.resolve(RUNNER_CLASS + ".java");
+    Files.writeString(sourcePath, generated.content());
 
-    try {
-      var clazz = JavaDynamicCompiler.compile(className, sourceData.code(), sourceData.offset());
-      return runJUnitTests(clazz, tests);
-    } catch (CompilationException e) {
-      return new SubmissionResultDTO(false, "COMPILATION_ERROR", e.getMessage(), List.of());
-    } catch (Exception e) {
-      return new SubmissionResultDTO(false, "SYSTEM_ERROR", e.getMessage(), List.of());
-    }
+    var compileError = compileProject(dir, sourcePath, generated.lineOffset());
+    if (compileError != null) return compileError;
+
+    var output = runProject(dir);
+    return parseOutput(output, tests);
   }
 
-  private SourceData prepareSource(String className, String code, List<TestCase> tests) {
+  private SubmissionResultDTO compileProject(Path dir, Path source, int offset) throws IOException, InterruptedException {
+    var log = dir.resolve("compile.log").toFile();
+    var pb = new ProcessBuilder("javac", "-cp", System.getProperty("java.class.path"), source.toString());
+    pb.redirectErrorStream(true);
+    pb.redirectOutput(log);
+
+    var process = pb.start();
+    if (!process.waitFor(10, TimeUnit.SECONDS) || process.exitValue() != 0) {
+      var msg = Files.readString(log.toPath());
+      return new SubmissionResultDTO(false, "COMPILATION_ERROR", cleanLog(msg, offset), List.of());
+    }
+    return null;
+  }
+
+  private String runProject(Path dir) throws IOException, InterruptedException {
+    var log = dir.resolve("run.log").toFile();
+    var cp = System.getProperty("java.class.path") + File.pathSeparator + dir;
+    var pb = new ProcessBuilder("java", "-cp", cp, RUNNER_CLASS);
+    pb.redirectErrorStream(true);
+    pb.redirectOutput(log);
+
+    var process = pb.start();
+    if (!process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
+      process.destroyForcibly();
+      return "TIMEOUT_HAPPENED";
+    }
+    return Files.readString(log.toPath());
+  }
+
+  private GeneratedSource generateSource(String code, List<TestCase> tests) {
+    var imports = collectImports(code, tests);
     var sb = new StringBuilder();
-    var imports = new ArrayList<String>();
-    var body = new StringBuilder();
-    extractImports(code, imports, body);
+    imports.forEach(i -> sb.append(i).append("\n"));
 
-    sb.append("package fr.uge.aicodementor.dynamic;\n\n");
-    addDefaultImports(sb);
-    imports.stream().distinct().forEach(i -> sb.append(i).append("\n"));
+    sb.append("\npublic class ").append(RUNNER_CLASS).append(" {\n");
+    int offset = (int) sb.toString().lines().count();
 
-    sb.append("\npublic class ").append(className).append(" {\n\n// --- STUDENT CODE ---\n");
-    long offset = sb.toString().lines().count();
+    appendBody(sb, code);
+    sb.append("\n// --- TESTS ---\n");
+    tests.forEach(t -> appendBody(sb, t.getJunitCode()));
 
-    sb.append(body).append("\n\n// --- TESTS ---\n");
-    tests.forEach(t -> sb.append(t.getJunitCode()).append("\n\n"));
+    sb.append(getMainMethodCode());
     sb.append("}\n");
-    return new SourceData(sb.toString(), offset);
+    return new GeneratedSource(sb.toString(), offset);
   }
 
-  private void addDefaultImports(StringBuilder sb) {
-    sb.append("import java.util.*;\nimport java.util.stream.*;\nimport java.util.function.*;\n");
-    sb.append("import java.util.regex.*;\nimport java.math.*;\nimport java.lang.reflect.*;\n");
-    sb.append("import static java.lang.Math.*;\nimport static java.util.Objects.*;\n");
-    sb.append("import static java.util.Arrays.*;\nimport static java.util.Collections.*;\n");
-    sb.append("import org.junit.jupiter.api.*;\nimport static org.junit.jupiter.api.Assertions.*;\n");
+  private Set<String> collectImports(String code, List<TestCase> tests) {
+    var imports = new LinkedHashSet<>(DEFAULT_IMPORTS);
+    extractImports(code, imports);
+    tests.forEach(t -> extractImports(t.getJunitCode(), imports));
+    return imports;
   }
 
-  private void extractImports(String code, List<String> imports, StringBuilder body) {
-    if (code == null) return;
-    code.lines().forEach(line -> {
-      if (line.trim().startsWith("import ") && line.trim().endsWith(";")) imports.add(line);
-      else if (!line.trim().startsWith("package ")) body.append(line).append("\n");
-    });
+  private void extractImports(String source, Set<String> target) {
+    if (source == null) return;
+    source.lines().map(String::trim)
+      .filter(l -> l.startsWith("import ") && l.endsWith(";"))
+      .forEach(target::add);
   }
 
-  private SubmissionResultDTO runJUnitTests(Class<?> clazz, List<TestCase> tests) {
-    var launcher = LauncherFactory.create();
-    var results = new ArrayList<TestResultDTO>();
-    launcher.registerTestExecutionListeners(createListener(tests, results));
-    launcher.execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectClass(clazz)).build());
-
-    results.sort(Comparator.comparingInt(r -> {
-      for (int i = 0; i < tests.size(); i++) {
-        if (tests.get(i).getJunitCode().contains(r.testName())) return i;
-      }
-      return Integer.MAX_VALUE;
-    }));
-    return buildFinalResult(results);
+  private void appendBody(StringBuilder sb, String source) {
+    if (source == null) return;
+    source.lines()
+      .filter(l -> !l.trim().startsWith("package ") && !l.trim().startsWith("import "))
+      .forEach(l -> sb.append(l).append("\n"));
   }
 
-  private TestExecutionListener createListener(List<TestCase> tests, List<TestResultDTO> results) {
-    return new TestExecutionListener() {
-      @Override
-      public void executionFinished(TestIdentifier id, TestExecutionResult res) {
-        if (id.isTest()) results.add(createTestResult(id, res, tests));
-      }
-    };
-  }
-
-  private TestResultDTO createTestResult(TestIdentifier id, TestExecutionResult res, List<TestCase> tests) {
-    var name = id.getDisplayName().replace("()", "");
-    var tc = tests.stream().filter(t -> t.getJunitCode().contains(name)).findFirst().orElse(null);
-    var passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
-    String msg;
-    if (passed) msg = "Test validé.";
-    else {
-      var err = res.getThrowable().orElse(null);
-      msg = (err != null && err.getMessage() != null) ? err.getMessage() : "Erreur inconnue";
+  private String cleanLog(String raw, int offset) {
+    if (raw == null) return "";
+    var matcher = Pattern.compile("(?m)^.*?ExerciseRunner\\.java:(\\d+):").matcher(raw);
+    var sb = new StringBuilder();
+    while (matcher.find()) {
+      try {
+        int line = Integer.parseInt(matcher.group(1)) - offset;
+        matcher.appendReplacement(sb, "Ligne " + (line > 0 ? line : "Imports") + " :");
+      } catch (NumberFormatException e) { matcher.appendReplacement(sb, matcher.group(0)); }
     }
-    return new TestResultDTO(tc != null ? tc.getId() : null, name, passed, msg, null, (tc != null && tc.isVisible()) ? tc.getJunitCode() : null);
+    return matcher.appendTail(sb).toString();
   }
 
-  private SubmissionResultDTO buildFinalResult(List<TestResultDTO> results) {
-    var success = !results.isEmpty() && results.stream().allMatch(TestResultDTO::passed);
-    var failCount = results.stream().filter(r -> !r.passed()).count();
-    var feedback = success ? "Bravo ! Tout est valide." : "Échecs : " + failCount + "/" + results.size();
-    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", feedback, results);
+  private SubmissionResultDTO parseOutput(String out, List<TestCase> tests) {
+    if ("TIMEOUT_HAPPENED".equals(out)) {
+      return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (boucle infinie ?).", List.of());
+    }
+    try {
+      var json = extractJson(out);
+      var type = mapper.getTypeFactory().constructCollectionType(List.class, RawResult.class);
+      List<RawResult> results = mapper.readValue(json, type);
+      return mapResults(results, tests);
+    } catch (Exception e) {
+      return new SubmissionResultDTO(false, "CRASH", "Crash inattendu.\nSortie:\n" + out, List.of());
+    }
   }
 
-  private record SourceData(String code, long offset) {}
+  private String extractJson(String out) throws IOException {
+    int start = out.indexOf("###RESULT_START###");
+    int end = out.indexOf("###RESULT_END###");
+    if (start == -1 || end == -1) throw new IOException("Balises introuvables");
+    return out.substring(start + 18, end).trim();
+  }
+
+  private SubmissionResultDTO mapResults(List<RawResult> raw, List<TestCase> tests) {
+    var map = createTestMap(tests);
+    var dtos = raw.stream().map(r -> {
+      var tc = map.get(r.name());
+      var code = (tc != null && tc.isVisible()) ? tc.getJunitCode() : null;
+      return new TestResultDTO(tc != null ? tc.getId() : null, r.name(), r.passed(), r.msg(), null, code);
+    }).toList();
+
+    boolean success = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
+    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", success ? "Bravo !" : "Echec.", dtos);
+  }
+
+  private Map<String, TestCase> createTestMap(List<TestCase> tests) {
+    return tests.stream()
+      .filter(t -> extractMethodName(t.getJunitCode()) != null)
+      .collect(Collectors.toMap(
+        t -> extractMethodName(t.getJunitCode()),
+        t -> t,
+        (existing, _) -> existing // [Changement ici] Utilisation de _ pour ignorer le paramètre
+      ));
+  }
+
+  private String extractMethodName(String code) {
+    if (code == null) return null;
+    var m = Pattern.compile("void\\s+(\\w+)\\s*\\(").matcher(code);
+    return m.find() ? m.group(1) : null;
+  }
+
+  private void deleteDirectory(Path path) {
+    if (path == null || !Files.exists(path)) return;
+    try (var walk = Files.walk(path)) {
+      walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
+        if (!f.delete()) LOGGER.fine("Fichier non supprimé : " + f);
+      });
+    } catch (IOException e) { LOGGER.warning("Erreur nettoyage : " + e.getMessage()); }
+  }
+
+  private record GeneratedSource(String content, int lineOffset) {}
+  private record RawResult(String name, boolean passed, String msg) {}
+
+  private String getMainMethodCode() {
+    return """
+      public static void main(String[] args) {
+        try {
+            Launcher launcher = LauncherFactory.create();
+            LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
+                .selectors(DiscoverySelectors.selectClass(%s.class))
+                .build();
+            final List<String> jsonResults = new ArrayList<>();
+            launcher.registerTestExecutionListeners(new TestExecutionListener() {
+                public void executionFinished(TestIdentifier id, TestExecutionResult res) {
+                    if (id.isTest()) {
+                        String name = id.getDisplayName().replace("()", "");
+                        boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
+                        String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");
+                        if(msg == null) msg = "Erreur null";
+                        jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}",
+                            name, passed, msg.replace("\\"", "\\\\\\"").replace("\\n", " ")));
+                    }
+                }
+            });
+            launcher.execute(request);
+            System.out.println("###RESULT_START###");
+            System.out.println("[");
+            System.out.println(String.join(",", jsonResults));
+            System.out.println("]");
+            System.out.println("###RESULT_END###");
+        } catch (Exception e) {
+            e.printStackTrace();
+            System.exit(1);
+        }
+      }
+    """.formatted(RUNNER_CLASS);
+  }
 }
