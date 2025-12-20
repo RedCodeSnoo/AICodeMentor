@@ -13,11 +13,15 @@ import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 @Path("/exercises")
@@ -112,6 +116,53 @@ public class ExerciseResource {
     saveTestCases(saved, result.testCases());
     return Response.status(Response.Status.CREATED).entity(ExerciseResponseDTO.fromEntity(saved)).build();
   }
+
+  @POST
+  @Path("/generate/stream")
+  @Produces(MediaType.TEXT_PLAIN)
+  @Consumes(MediaType.APPLICATION_JSON)
+  public Response generateExerciseStream(CreateExercisePromptDTO dto) {
+    StreamingOutput stream = output -> {
+      try (var writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
+        writeToStream(output, ">>> CONNEXION ÉTABLIE\n" + " ".repeat(8192));
+
+        var jsonBuf = new StringBuilder();
+        var solBuf = new StringBuilder();
+        var testBuf = new StringBuilder();
+
+        executeStep(output, "SKELETON", token -> llmService.streamSkeleton(dto.prompt(), token), jsonBuf);
+        executeStep(output, "SOLUTION", token -> llmService.streamSolution(jsonBuf.toString(), token), solBuf);
+        executeStep(output, "TEST", token -> llmService.streamTests(jsonBuf.toString(), token), testBuf);
+
+        var finalResult = llmService.assembleResult(jsonBuf.toString(), solBuf.toString(), testBuf.toString());
+
+        try (Response resp = saveExerciseWithTransaction(dto.teacherId(), finalResult)) {
+          var dtoResult = (ExerciseResponseDTO) resp.getEntity();
+          var newId = dtoResult.id();
+          writeToStream(output, "\n[STEP]DONE:" + newId + "\n");
+        }
+      }
+    };
+    return Response.ok(stream).build();
+  }
+
+  private void executeStep(OutputStream os, String label, Consumer<Consumer<String>> llmCall, StringBuilder buffer) {
+    writeToStream(os, "\n\n>>> GÉNÉRATION " + label + "...\n");
+    llmCall.accept(token -> {
+      writeToStream(os, token);
+      buffer.append(token);
+    });
+  }
+
+  private void writeToStream(OutputStream os, String data) {
+    try {
+      os.write(data.getBytes(StandardCharsets.UTF_8));
+      os.flush(); // Crucial pour le streaming temps réel
+    } catch (IOException e) {
+      throw new UncheckedIOException("Erreur lors de l'écriture dans le flux", e);
+    }
+  }
+
 
   @POST
   @Path("/{id}/refine")

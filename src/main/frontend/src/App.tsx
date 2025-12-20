@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
 import { ExercisePage } from './pages/ExercisePage';
 import { LoginPage } from './pages/LoginPage';
@@ -8,249 +8,229 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { StudentDashboardPage } from "./pages/StudentDashboardPage";
 
 interface Exercise {
-  id: number;
-  title: string;
-  description: string;
-  difficulty: string;
-  published: boolean;
-  createdBy: { id: number };
-  createdAt: string;
-  updatedAt?: string;
+    id: number;
+    title: string;
+    description: string;
+    difficulty: string;
+    published: boolean;
+    createdBy: { id: number };
+    createdAt: string;
+    updatedAt?: string;
 }
 
 function ExerciseList() {
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [solvedIds, setSolvedIds] = useState<number[]>([]);
-  const [prompt, setPrompt] = useState<string>("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+    const [exercises, setExercises] = useState<Exercise[]>([]);
+    const [solvedIds, setSolvedIds] = useState<number[]>([]);
 
-  const { currentUser, logout, deleteCurrentAccount } = useUser();
-  const navigate = useNavigate();
+    // États pour le Streaming
+    const [prompt, setPrompt] = useState<string>("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [streamLog, setStreamLog] = useState("");
+    const logContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!currentUser) return;
+    const { currentUser, logout, deleteCurrentAccount } = useUser();
+    const navigate = useNavigate();
 
-    let url = '/api/exercises';
-    if (currentUser.role === 'TEACHER') {
-        url = `/api/exercises/teacher/${currentUser.id}`;
-    }
-
-    fetch(url)
-      .then(res => {
-        if (!res.ok) throw new Error("Erreur chargement");
-        return res.json();
-      })
-      .then((data: Exercise[]) => {
-        if (currentUser.role === 'STUDENT') {
-            setExercises(data.filter(e => e.published));
-        } else {
-            setExercises(data);
+    // Scroll automatique du terminal
+    useEffect(() => {
+        if (logContainerRef.current) {
+            logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
         }
-      })
-      .catch(err => console.error(err));
+    }, [streamLog]);
 
-    if (currentUser.role === 'STUDENT') {
-      fetch(`/api/exercises/user/${currentUser.id}/solved`)
-          .then(res => res.json())
-          .then((ids: number[]) => setSolvedIds(ids))
-          .catch(err => console.error("Erreur chargement validés", err));
-    }
-  }, [currentUser]);
+    // Chargement des exercices existants
+    useEffect(() => {
+        if (!currentUser) return;
+        let url = '/api/exercises';
+        if (currentUser.role === 'TEACHER') url = `/api/exercises/teacher/${currentUser.id}`;
 
-  const handleGenerateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      const response = await fetch('/api/exercises', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt, teacherId: currentUser!.id })
-      });
-      if (response.ok) {
-        const createdEx = await response.json();
-        navigate(`/exercise/${createdEx.id}/edit`);
-      }
-    } catch (err) { alert("Erreur génération"); }
-    finally { setIsSubmitting(false); }
-  };
+        fetch(url)
+            .then(res => res.json())
+            .then((data: Exercise[]) => {
+                if (currentUser.role === 'STUDENT') setExercises(data.filter(e => e.published));
+                else setExercises(data.sort((a, b) => b.id - a.id)); // Les plus récents en haut
+            })
+            .catch(err => console.error(err));
 
-  const handleDeleteAccount = async () => {
-    if (!window.confirm("Êtes-vous sûr de vouloir supprimer définitivement votre compte ?")) {
-      return;
-    }
+        if (currentUser.role === 'STUDENT') {
+            fetch(`/api/exercises/user/${currentUser.id}/solved`)
+                .then(res => res.json())
+                .then(ids => setSolvedIds(ids))
+                .catch(console.error);
+        }
+    }, [currentUser]);
 
-    const success = await deleteCurrentAccount();
-    if (success) {
-      navigate('/login');
-    } else {
-      alert("Impossible de supprimer le compte.");
-    }
-  };
+    // --- C'EST ICI QUE TOUT SE JOUE ---
+    const handleGenerateSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!prompt.trim()) return;
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+        setIsSubmitting(true);
+        setStreamLog("🚀 Initialisation du flux IA...\n");
 
-  const getDifficultyColor = (diff: string) => {
-    if (!diff) return 'is-light';
-    if (diff.startsWith('L')) return 'is-success is-light';
-    if (diff.startsWith('M')) return 'is-danger is-light';
-    return 'is-info is-light';
-  };
+        try {
+            const response = await fetch('/api/exercises/generate/stream', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: prompt, teacherId: currentUser!.id })
+            });
 
-  const formatDate = (dateString: string) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString('fr-FR', {
-      day: 'numeric', month: 'short', year: 'numeric'
-    });
-  };
+            if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
 
-  const formatJoinDate = (dateString?: string) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString('fr-FR', {
-      month: 'long', year: 'numeric'
-    });
-  };
+            const reader = response.body?.getReader();
+            const decoder = new TextDecoder();
 
-  if (!currentUser) return <Navigate to="/login" replace />;
+            if (!reader) throw new Error("Impossible de lire le flux.");
 
-  return (
-    <section className="section">
-      <div className="container">
+            let fullText = "";
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
 
-        <div className="level mb-6">
-          <div className="level-left">
-            <div>
-              <h1 className="title">
-                {currentUser.role === 'TEACHER' ? "Mes Exercices" : "Exercices Disponibles"}
-              </h1>
-              <div className="subtitle is-6">
-                Connecté en tant que <strong>{currentUser.email}</strong>
-                {(currentUser as any).createdAt && (
-                    <span className="is-size-7 has-text-grey ml-2">
-                      (Membre depuis {formatJoinDate((currentUser as any).createdAt)})
-                    </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="level-right">
-            <div className="buttons">
-                {currentUser.role === 'STUDENT' && (
-                  <Link to="/dashboard" className="button is-primary is-light">
-                    Mon Tableau de Bord
-                  </Link>
-                )}
-                <button className="button is-danger" onClick={handleDeleteAccount}>
-                    Supprimer mon compte
-                </button>
-                <button className="button is-light" onClick={handleLogout}>
-                    Déconnexion
-                </button>
-            </div>
-          </div>
-        </div>
+                const chunk = decoder.decode(value, { stream: true });
+                fullText += chunk;
+                setStreamLog(prev => prev + chunk);
 
-        {currentUser.role === 'TEACHER' && (
-          <div className="box mb-6">
-            <h2 className="title is-4">✨ Créer un nouvel exercice (IA)</h2>
-            <form onSubmit={handleGenerateSubmit}>
-              <div className="field has-addons">
-                <div className="control is-expanded">
-                  <input className="input is-medium" type="text"
-                    placeholder="Ex: Exercice sur les Stream en Java pour débutants..."
-                    value={prompt} onChange={(e) => setPrompt(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                </div>
-                <div className="control">
-                  <button type="submit" className={`button is-primary is-medium ${isSubmitting ? 'is-loading' : ''}`}>
-                    Générer
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        )}
+                // Détection du signal de fin envoyé par le Backend
+                if (fullText.includes("[STEP]DONE:")) {
+                    const match = fullText.match(/\[STEP\]DONE:(\d+)/);
+                    if (match && match[1]) {
+                        const newId = match[1];
+                        // On attend 1 seconde pour voir le message de fin avant de rediriger
+                        setTimeout(() => {
+                            navigate(`/exercise/${newId}/edit`);
+                        }, 1000);
+                        return;
+                    }
+                }
+            }
 
-        <div className="columns is-multiline">
-            {exercises.map(ex => {
-                const isSolved = solvedIds.includes(ex.id);
-                return (
-                  <div key={ex.id} className="column is-half">
-                      <div className="card" style={{
-                          height: '100%',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          border: isSolved ? '2px solid #48c774' : '1px solid #dbdbdb' // Bordure verte
-                      }}>
-                      <header className="card-header">
-                        <p className="card-header-title">
-                          {ex.title}
-                          {/* Badge de difficulté */}
-                          <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>
-                            {ex.difficulty}
-                          </span>
-                          {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
+        } catch (err: any) {
+            console.error(err);
+            setStreamLog(prev => prev + `\n\n❌ ERREUR : ${err.message}`);
+            // On n'arrête pas le loading tout de suite pour laisser lire l'erreur
+            setTimeout(() => setIsSubmitting(false), 5000);
+        }
+    };
 
-                          {/* --- BADGE VALIDÉ --- */}
-                          {isSolved && (
-                              <span className="tag is-success ml-auto">
-                                  <span className="icon is-small mr-1"><i className="fas fa-check"></i></span>
-                                  Validé
-                              </span>
-                            )}
-                        </p>
-                      </header>
-                      <div className="card-content" style={{ flex: 1 }}>
-                        <div className="content">{ex.description.substring(0, 100)}...</div>
+    const handleDeleteAccount = async () => {
+        if (confirm("Supprimer le compte ?")) {
+            if (await deleteCurrentAccount()) navigate('/login');
+        }
+    };
 
-                        <div className="mt-4 pt-3" style={{borderTop: '1px solid #eee'}}>
-                            {/* Date de création */}
-                            <p className="is-size-7 has-text-grey">
-                               <i className="fas fa-calendar-plus mr-1"></i>
-                               Créé le {formatDate(ex.createdAt)}
-                            </p>
-                            {/* Date de mise à jour (si différente) */}
-                            {ex.updatedAt && ex.updatedAt !== ex.createdAt && (
-                                <p className="is-size-7 has-text-grey mt-1">
-                                   <i className="fas fa-edit mr-1"></i>
-                                   Modifié le {formatDate(ex.updatedAt)}
-                                </p>
-                            )}
+    const handleLogout = () => { logout(); navigate('/login'); };
+
+    const getDifficultyColor = (diff: string) => {
+        if (!diff) return 'is-light';
+        if (diff.startsWith('L')) return 'is-success is-light';
+        if (diff.startsWith('M')) return 'is-danger is-light';
+        return 'is-info is-light';
+    };
+
+    if (!currentUser) return <Navigate to="/login" replace />;
+
+    return (
+        <section className="section">
+            <div className="container">
+                {/* En-tête */}
+                <div className="level mb-6">
+                    <div className="level-left">
+                        <div>
+                            <h1 className="title">{currentUser.role === 'TEACHER' ? "Mes Exercices" : "Exercices"}</h1>
+                            <div className="subtitle is-6">Connecté en tant que <strong>{currentUser.email}</strong></div>
                         </div>
-
-                      </div>
-                      <footer className="card-footer">
-                        {currentUser.role === 'TEACHER' ? (
-                            <Link to={`/exercise/${ex.id}/edit`} className="card-footer-item">Modifier / Publier</Link>
-                        ) : (
-                            <Link to={`/exercise/${ex.id}`} className="card-footer-item has-text-primary font-weight-bold">Commencer</Link>
-                        )}
-                      </footer>
                     </div>
-                  </div>
-            )})}
-            {exercises.length === 0 && <p>Aucun exercice trouvé.</p>}
-        </div>
-      </div>
-    </section>
-  );
+                    <div className="level-right">
+                        <div className="buttons">
+                            {currentUser.role === 'STUDENT' && <Link to="/dashboard" className="button is-primary is-light">Tableau de Bord</Link>}
+                            <button className="button is-danger" onClick={handleDeleteAccount}>Supprimer compte</button>
+                            <button className="button is-light" onClick={handleLogout}>Déconnexion</button>
+                        </div>
+                    </div>
+                </div>
+
+                {/* --- ZONE GENERATION IA (Teacher Only) --- */}
+                {currentUser.role === 'TEACHER' && (
+                    <div className="box mb-6 has-background-white-ter">
+                        <h2 className="title is-4">✨ Générateur d'Exercice IA</h2>
+
+                        {isSubmitting ? (
+                            <div className="message is-dark">
+                                <div className="message-header"><p>Génération en cours...</p></div>
+                                <div className="message-body p-0">
+                                    <div ref={logContainerRef} className="p-4" style={{
+                                        backgroundColor: '#1e1e1e', color: '#00ff41',
+                                        fontFamily: 'monospace', whiteSpace: 'pre-wrap',
+                                        maxHeight: '300px', overflowY: 'auto'
+                                    }}>
+                                        {streamLog}
+                                        <span className="animate__animated animate__flash animate__infinite">_</span>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <form onSubmit={handleGenerateSubmit}>
+                                <div className="field has-addons">
+                                    <div className="control is-expanded">
+                                        <input className="input is-medium" type="text"
+                                               placeholder="Ex: Exercice sur les Stream en Java..."
+                                               value={prompt} onChange={(e) => setPrompt(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="control">
+                                        <button type="submit" className="button is-primary is-medium">Générer</button>
+                                    </div>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                )}
+
+                {/* Liste Exercices */}
+                <div className="columns is-multiline">
+                    {exercises.map(ex => (
+                        <div key={ex.id} className="column is-half">
+                            <div className="card" style={{height: '100%'}}>
+                                <header className="card-header">
+                                    <p className="card-header-title">
+                                        {ex.title}
+                                        <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>{ex.difficulty}</span>
+                                        {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
+                                        {solvedIds.includes(ex.id) && <span className="tag is-success ml-auto">Validé</span>}
+                                    </p>
+                                </header>
+                                <div className="card-content">
+                                    <div className="content">{ex.description?.substring(0, 100)}...</div>
+                                    <p className="is-size-7 has-text-grey mt-2">Créé le {new Date(ex.createdAt).toLocaleDateString()}</p>
+                                </div>
+                                <footer className="card-footer">
+                                    <Link to={currentUser.role === 'TEACHER' ? `/exercise/${ex.id}/edit` : `/exercise/${ex.id}`}
+                                          className="card-footer-item">
+                                        {currentUser.role === 'TEACHER' ? "Modifier" : "Commencer"}
+                                    </Link>
+                                </footer>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </section>
+    );
 }
 
 function App() {
-  const { currentUser } = useUser();
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/" element={currentUser ? <ExerciseList /> : <Navigate to="/login" />} />
-      <Route path="/exercise/:exerciseId" element={currentUser ? <ExercisePage /> : <Navigate to="/login" />} />
-      <Route path="/exercise/:exerciseId/edit" element={currentUser ? <ExerciseEditorPage /> : <Navigate to="/login" />} />
-      <Route path="/dashboard" element={currentUser ? <StudentDashboardPage /> : <Navigate to="/login" />} />
-    </Routes>
-  );
+    const { currentUser } = useUser();
+    return (
+        <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/" element={currentUser ? <ExerciseList /> : <Navigate to="/login" />} />
+            <Route path="/exercise/:exerciseId" element={currentUser ? <ExercisePage /> : <Navigate to="/login" />} />
+            <Route path="/exercise/:exerciseId/edit" element={currentUser ? <ExerciseEditorPage /> : <Navigate to="/login" />} />
+            <Route path="/dashboard" element={currentUser ? <StudentDashboardPage /> : <Navigate to="/login" />} />
+        </Routes>
+    );
 }
 
 export default App;

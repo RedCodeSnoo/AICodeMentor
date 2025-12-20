@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -267,32 +268,88 @@ public class LocalLLMService implements LLMService {
     return tests;
   }
 
+  private void streamRaw(String sys, String usr, Consumer<String> onToken) {
+    var p = String.format("<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n", sys, usr);
+    try {
+      queryLLMDirect(p, 4096, 0.4f, onToken);
+    } catch (Exception e) { throw new LLMException("Erreur stream", e); }
+  }
+
   private String queryRaw(String sys, String usr, int max, float temp) {
     var p = String.format("<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n", sys, usr);
     try {
-      return queryLLMDirect(p, max, temp);
+      return queryLLMDirect(p, max, temp, null); // <--- null ici
     } catch (Exception e) { throw new LLMException("Erreur query", e); }
   }
 
-  private String queryLLMDirect(String prompt, int max, float temp) throws Exception {
-    var future = executor.submit(() -> {
-      LlamaModel m = pool.take();
-      try { return attemptGeneration(m, prompt, max, temp); }
-      finally { if (!pool.offer(m)) LOGGER.warning("⚠️ Pool overflow"); }
-    });
-    try { return future.get(TIMEOUT, TimeUnit.SECONDS); }
-    catch (TimeoutException e) { future.cancel(true); throw new LLMException("Timeout", e); }
+  private String queryLLMDirect(String prompt, int max, float temp, Consumer<String> onToken) throws Exception {
+    var m = pool.take();
+    var fullResponse = new StringBuilder();
+
+    try {
+      var params = new InferenceParameters(prompt)
+        .setNPredict(max)
+        .setTemperature(temp);
+
+      for (var output : m.generate(params)) {
+        var text = output.toString();
+        if (onToken != null) {
+          onToken.accept(text);
+        }
+        fullResponse.append(text);
+      }
+      return fullResponse.toString();
+    } finally {
+      if (!pool.offer(m)) LOGGER.warning("⚠️ Pool overflow");
+    }
   }
 
-  private String attemptGeneration(LlamaModel m, String p, int max, float temp) {
+  private String attemptGeneration(LlamaModel m, String p, int max, float temp, Consumer<String> onToken) {
     var args = new InferenceParameters(p).setTemperature(temp).setNPredict(max).setStopStrings("<|im_end|>");
-    for (int i = 0; i < MAX_RETRIES; i++) {
+    for (var i = 0; i < MAX_RETRIES; i++) {
       if (Thread.currentThread().isInterrupted()) throw new LLMException("Interrompu", null);
       var sb = new StringBuilder();
-      m.generate(args).forEach(sb::append);
+      for (var output : m.generate(args)) {
+        var text = output.toString();
+        sb.append(text);
+        if (onToken != null) onToken.accept(text);
+      }
       if (!sb.isEmpty()) return sb.toString().trim();
     }
     throw new LLMException("Réponse vide", null);
+  }
+
+  public void streamSkeleton(String userPrompt, Consumer<String> onToken) {
+    streamRaw(PROMPT_SKELETON, "Subject: " + userPrompt, onToken);
+  }
+
+  public void streamSolution(String jsonSkeletonStr, Consumer<String> onToken) {
+    var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
+    var prompt = IMPLICIT_IMPORTS + PROMPT_GEN_SOL;
+    var usr = "Sig:\n" + s.functionSignature() + "\nDesc:\n" + s.description();
+    streamRaw(prompt, usr, onToken);
+  }
+
+  public void streamTests(String jsonSkeletonStr, Consumer<String> onToken) {
+    var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
+    var nb = 3;
+    var name = extractMethodName(s.functionSignature());
+    var prompt = IMPLICIT_IMPORTS + String.format(PROMPT_GEN_TESTS, nb, name, nb, name, name);
+    var usr = "Sig:\n" + s.functionSignature() + "\nDesc:\n" + s.description();
+    streamRaw(prompt, usr, onToken);
+  }
+
+  public LLMGenerationResultDTO assembleResult(String jsonSkeleton, String solutionCode, String testsCode) {
+    var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
+    var cleanSol = cleanWrapper(extractJava(solutionCode));
+    var cleanTests = cleanWrapper(extractJava(testsCode));
+
+    var testDTOs = parseTestCases(cleanTests);
+
+    return new LLMGenerationResultDTO(
+      skel.title(), skel.description(), skel.difficulty(), skel.language(),
+      skel.functionSignature(), cleanSol, skel.concepts(), testDTOs
+    );
   }
 
   // --- Helpers & Parsing ---
