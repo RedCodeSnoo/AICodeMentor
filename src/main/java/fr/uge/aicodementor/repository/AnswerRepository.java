@@ -6,11 +6,14 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 
 @ApplicationScoped
 public class AnswerRepository {
+  private static final Logger logger = LoggerFactory.getLogger(AnswerRepository.class);
 
   @PersistenceContext(unitName = "aicodementorPU")
   @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
@@ -20,9 +23,11 @@ public class AnswerRepository {
   public Answer save(Answer answer) {
     Objects.requireNonNull(answer);
     if (answer.getId() == null) {
+      logger.debug("Creation d'une nouvelle reponse pour user: {} sur exercice: {}", answer.getAnsweredBy().getId(), answer.getExercise().getId());
       entityManager.persist(answer);
       return answer;
     } else {
+      logger.debug("Mise a jour de la reponse ID: {}", answer.getId());
       return entityManager.merge(answer);
     }
   }
@@ -35,6 +40,7 @@ public class AnswerRepository {
 
   @Transactional
   public void saveHint(Long answerResultId, String hint) {
+    logger.debug("Mise a jour d'un indice pour AnswerResult ID: {}", answerResultId);
     entityManager.createQuery("UPDATE AnswerResult r SET r.hint = :hint WHERE r.id = :id")
       .setParameter("hint", hint)
       .setParameter("id", answerResultId)
@@ -55,6 +61,7 @@ public class AnswerRepository {
   public Optional<Answer> findLatestByExerciseAndUser(Long exerciseId, Long userId) {
     Objects.requireNonNull(exerciseId);
     Objects.requireNonNull(userId);
+    logger.trace("Recherche de la derniere reponse (exercice: {}, user: {})", exerciseId, userId);
     try {
       return Optional.of(entityManager.createQuery(
           "SELECT a FROM Answer a LEFT JOIN FETCH a.results WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId ORDER BY a.answeredAt DESC", Answer.class)
@@ -69,6 +76,7 @@ public class AnswerRepository {
 
   public long countByUserId(Long userId) {
     Objects.requireNonNull(userId);
+    logger.trace("Comptage des reponses pour user: {}", userId);
     return entityManager.createQuery("SELECT COUNT(a) FROM Answer a WHERE a.answeredBy.id = :userId", Long.class)
       .setParameter("userId", userId)
       .getSingleResult();
@@ -122,6 +130,7 @@ public class AnswerRepository {
 
   public long countTotalAttemptsForSolvedExercises(Long userId) {
     Objects.requireNonNull(userId);
+    logger.trace("Calcul du total des tentatives pour user: {}", userId);
     var jpql = "SELECT COUNT(a) FROM Answer a " +
       "WHERE a.answeredBy.id = :userId " +
       "AND a.exercise.id IN (" +
@@ -135,6 +144,7 @@ public class AnswerRepository {
 
   public List<java.sql.Date> findActivityDates(Long userId) {
     Objects.requireNonNull(userId);
+    logger.trace("Recuperation des dates d'activite pour user: {}", userId);
     return entityManager.createQuery(
         "SELECT DISTINCT CAST(a.answeredAt AS date) FROM Answer a WHERE a.answeredBy.id = :userId ORDER BY CAST(a.answeredAt AS date) DESC",
         java.sql.Date.class)
@@ -144,6 +154,7 @@ public class AnswerRepository {
 
   public long countHintsUsedByUser(Long userId) {
     Objects.requireNonNull(userId);
+    logger.trace("Comptage des indices utilises par user: {}", userId);
     var jpql = "SELECT COUNT(r) FROM AnswerResult r " +
       "JOIN r.answer a " +
       "WHERE a.answeredBy.id = :userId " +
@@ -158,6 +169,7 @@ public class AnswerRepository {
 
   public List<Long> findSolvedExerciseIdsByUser(Long userId) {
     Objects.requireNonNull(userId);
+    logger.trace("Recuperation des IDs d'exercices resolus pour user: {}", userId);
     return entityManager.createQuery(
         "SELECT DISTINCT a.exercise.id FROM Answer a " +
           "WHERE a.answeredBy.id = :uid AND a.status = 'SUCCESS'", Long.class)

@@ -20,8 +20,8 @@ import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 public class LocalLLMService implements LLMService {
 
-  private static final Logger LOGGER = Logger.getLogger(LocalLLMService.class.getName());
+  private static final Logger logger = LoggerFactory.getLogger(LocalLLMService.class);
   private static final int POOL_SIZE = 1;
   private static final int MAX_RETRIES = 3;
   private static final int TIMEOUT = 90;
@@ -46,21 +46,32 @@ public class LocalLLMService implements LLMService {
 
   @PostConstruct
   public void init() {
-    LOGGER.info("🔥 [LLM] Init pool (" + POOL_SIZE + ") : " + modelPath);
+    logger.info("🔥 [LLM] Init pool ({}) : {}", POOL_SIZE, modelPath);
+
     LlamaModel.setLogger(LogFormat.TEXT, (lvl, msg) -> {
-      if ("ERROR".equals(lvl.name()) || "WARN".equals(lvl.name())) LOGGER.warning("LLAMA: " + msg.trim());
+      String message = msg.trim();
+      if (message.isEmpty()) return;
+
+      if ("ERROR".equals(lvl.name()) || "WARN".equals(lvl.name())) {
+        logger.warn("LLAMA: {}", message);
+      }
     });
-    for (int i = 0; i < POOL_SIZE; i++) createAndAddModel(i);
+
+    for (int i = 0; i < POOL_SIZE; i++) {
+      createAndAddModel(i);
+      logger.debug("création model llm {}", i);
+    }
   }
+
 
   private void createAndAddModel(int index) {
     try {
       var m = new LlamaModel(new ModelParameters().setModel(modelPath).setGpuLayers(999));
       pool.add(m);
       allModels.add(m);
-      LOGGER.info("✅ Instance " + (index + 1) + " (GPU).");
+      logger.info("✅ Instance {} (GPU).", (index + 1));
     } catch (Exception e) {
-      LOGGER.warning("⚠️ CPU fallback pour instance " + (index + 1));
+      logger.warn("⚠️ CPU fallback pour instance {}", (index + 1));
       pool.add(new LlamaModel(new ModelParameters().setModel(modelPath).setGpuLayers(0)));
       allModels.add(pool.peek());
     }
@@ -71,7 +82,7 @@ public class LocalLLMService implements LLMService {
     lock.lock();
     try {
       if (allModels.isEmpty()) return;
-      LOGGER.info("🛑 Arrêt LLM...");
+      logger.info("🛑 Arrêt LLM...");
       allModels.forEach(LlamaModel::close);
       allModels.clear();
       pool.clear();
@@ -85,12 +96,13 @@ public class LocalLLMService implements LLMService {
     Objects.requireNonNull(prompt);
     var skel = generateSkeleton(prompt);
     var nbTests = extractTestCount(prompt);
-    LOGGER.info("⚡ Génération : " + skel.title() + " (" + nbTests + " tests)");
+    logger.info("⚡ Génération : {} ({} tests)", skel.title(), nbTests);
 
     try {
       return runGenerationTasks(skel, nbTests);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      logger.warn("Génération interrompue");
       throw new LLMException("Génération interrompue", e);
     } catch (ExecutionException e) {
       throw unwrapException(e);
@@ -101,6 +113,7 @@ public class LocalLLMService implements LLMService {
   public String modifyExercise(String targetType, String instruction, String currentContent, ExerciseContext context) {
     Objects.requireNonNull(targetType);
     Objects.requireNonNull(instruction);
+    logger.info("Modification exercise {}", targetType);
 
     return switch (targetType) {
       case "TITLE" -> refineTitle(currentContent, instruction);
@@ -193,6 +206,7 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String generateHint(String desc, String sol, String code, String fail, String err) {
+    logger.info("generate Hint");
     var usr = """
         CONTEXTE DE L'EXERCICE :
         %s
@@ -223,7 +237,7 @@ public class LocalLLMService implements LLMService {
   }
 
   private RuntimeException unwrapException(ExecutionException e) {
-    LOGGER.log(Level.SEVERE, "❌ Erreur critique LLM", e.getCause());
+    logger.error("❌ Erreur critique LLM", e.getCause());
     return new LLMException("Echec de la génération IA", e.getCause());
   }
 
@@ -300,7 +314,7 @@ public class LocalLLMService implements LLMService {
       }
       return fullResponse.toString();
     } finally {
-      if (!pool.offer(m)) LOGGER.warning("⚠️ Pool overflow");
+      if (!pool.offer(m)) logger.warn("⚠️ Pool overflow");
     }
   }
 
@@ -320,10 +334,12 @@ public class LocalLLMService implements LLMService {
   }
 
   public void streamSkeleton(String userPrompt, Consumer<String> onToken) {
+    logger.info("streaming skeleton");
     streamRaw(PROMPT_SKELETON, "Subject: " + userPrompt, onToken);
   }
 
   public void streamSolution(String jsonSkeletonStr, Consumer<String> onToken) {
+    logger.info("streaming solution");
     var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
     var prompt = IMPLICIT_IMPORTS + PROMPT_GEN_SOL;
     var usr = "Sig:\n" + s.functionSignature() + "\nDesc:\n" + s.description();
@@ -331,6 +347,7 @@ public class LocalLLMService implements LLMService {
   }
 
   public void streamTests(String jsonSkeletonStr, Consumer<String> onToken) {
+    logger.info("streaming tests");
     var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
     var nb = 3;
     var name = extractMethodName(s.functionSignature());
@@ -340,6 +357,7 @@ public class LocalLLMService implements LLMService {
   }
 
   public LLMGenerationResultDTO assembleResult(String jsonSkeleton, String solutionCode, String testsCode) {
+    logger.info("assemble jsonSkeleton + solutionCode + testsCode");
     var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
     var cleanSol = cleanWrapper(extractJava(solutionCode));
     var cleanTests = cleanWrapper(extractJava(testsCode));

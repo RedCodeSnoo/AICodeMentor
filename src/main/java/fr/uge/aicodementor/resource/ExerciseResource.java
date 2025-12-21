@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Path("/exercises")
 @ApplicationScoped
@@ -40,11 +42,13 @@ public class ExerciseResource {
   @Inject private AnswerRepository answerRepository;
 
   private final ObjectMapper mapper = new ObjectMapper();
+  private static final Logger logger = LoggerFactory.getLogger(ExerciseResource.class);
 
   @POST
   @Operation(summary = "Génère un exercice via LLM")
   public Response createExercise(CreateExercisePromptDTO dto) {
     Objects.requireNonNull(dto);
+    logger.info("Lancement de la generation complete pour le prompt: {}", dto.prompt());
     var result = llmService.generateExercise(dto.prompt());
     return saveExerciseWithTransaction(dto.teacherId(), result);
   }
@@ -55,6 +59,7 @@ public class ExerciseResource {
   public Response verifySolution(@PathParam("id") Long id, VerifyRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
+    logger.info("Verification manuelle de la solution pour l'exercice ID: {}", id);
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
@@ -77,6 +82,7 @@ public class ExerciseResource {
   public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(request);
+    logger.info("Demande d'indice pour l'exercice ID: {} par l'utilisateur: {}", id, request.userId());
     var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercise not found"));
 
     var cachedHint = findCachedHint(id, request.userId(), request.testCaseId());
@@ -106,6 +112,9 @@ public class ExerciseResource {
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
   public Response saveExerciseWithTransaction(Long teacherId, LLMGenerationResultDTO result) {
+    Objects.requireNonNull(teacherId);
+    Objects.requireNonNull(result);
+    logger.info("Sauvegarde de l'exercice en base : {}", result.title());
     var creator = userRepository.findById(teacherId).orElseThrow(() -> new NotFoundException("Professeur introuvable"));
     var newExercise = new Exercise(
       result.title(), result.description(), Difficulty.valueOf(result.difficulty()),
@@ -122,6 +131,8 @@ public class ExerciseResource {
   @Produces(MediaType.TEXT_PLAIN)
   @Consumes(MediaType.APPLICATION_JSON)
   public Response generateExerciseStream(CreateExercisePromptDTO dto) {
+    Objects.requireNonNull(dto);
+    logger.info("Demarrage du flux de generation pour le prof ID: {}", dto.teacherId());
     StreamingOutput stream = output -> {
       try (var writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
         writeToStream(output, ">>> CONNEXION ÉTABLIE\n" + " ".repeat(8192));
@@ -170,6 +181,7 @@ public class ExerciseResource {
   public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO dto) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(dto);
+    logger.info("Demande de raffinement IA pour l'exercice ID: {} (Cible: {})", id, dto.targetType());
 
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
@@ -237,6 +249,8 @@ public class ExerciseResource {
 
   @PUT @Path("/{id}") @Transactional
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(dto);
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
     ex.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
@@ -247,7 +261,7 @@ public class ExerciseResource {
     testCaseRepository.delete(id);
     ex.clearTestCases();
     saveTestCasesFromDto(ex, dto.testCases());
-
+    logger.info("Mise a jour de l'exercice ID: {} (Publie: {})", id, dto.published());
     return Response.ok(ExerciseResponseDTO.fromEntity(ex)).build();
   }
 
@@ -277,6 +291,7 @@ public class ExerciseResource {
   @DELETE @Path("/{id}") @Transactional
   public Response deleteExercise(@PathParam("id") Long id) {
     exerciseRepository.delete(id);
+    logger.info("Suppression de l'exercice ID: {}", id);
     return Response.noContent().build();
   }
 }

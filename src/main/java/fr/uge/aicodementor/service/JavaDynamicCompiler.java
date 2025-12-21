@@ -6,13 +6,17 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Gère uniquement la compilation en mémoire.
  */
 public class JavaDynamicCompiler {
+  private static final Logger logger = LoggerFactory.getLogger(JavaDynamicCompiler.class);
 
   public static Class<?> compile(String className, String sourceCode, long lineOffset) throws CompilationException {
+    logger.info("Compilation en mémoire de : {}", className);
     Objects.requireNonNull(className);
     Objects.requireNonNull(sourceCode);
 
@@ -31,10 +35,12 @@ public class JavaDynamicCompiler {
                                             String name, String code) {
     var options = List.of("-classpath", System.getProperty("java.class.path"));
     var files = List.of(new InMemorySourceFile(name, code));
+    logger.debug("Lancement du JavaCompilerTask pour {}", name);
     return compiler.getTask(null, fm, diags, options, null, files).call();
   }
 
   private static String buildErrorMessage(DiagnosticCollector<JavaFileObject> diagnostics, long lineOffset) {
+    logger.warn("Échec de compilation pour la classe dynamique.");
     return diagnostics.getDiagnostics().stream()
       .map(d -> {
         var realLine = d.getLineNumber() - lineOffset;
@@ -46,8 +52,10 @@ public class JavaDynamicCompiler {
 
   private static Class<?> loadCompiledClass(InMemoryFileManager fm, String className) throws CompilationException {
     try {
+      logger.info("Classe {} chargée avec succès en mémoire.", className);
       return fm.getClassLoader(null).loadClass("fr.uge.aicodementor.dynamic." + className);
     } catch (ClassNotFoundException e) {
+      logger.error("Erreur de chargement post-compilation : {}", e.getMessage());
       throw new CompilationException("Classe compilée introuvable: " + e.getMessage());
     }
   }

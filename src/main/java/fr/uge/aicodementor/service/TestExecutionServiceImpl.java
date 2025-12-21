@@ -11,9 +11,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 public class TestExecutionServiceImpl implements TestExecutionService {
 
-  private static final Logger LOGGER = Logger.getLogger(TestExecutionServiceImpl.class.getName());
+  private static final Logger logger = LoggerFactory.getLogger(TestExecutionServiceImpl.class);
   private static final String RUNNER_CLASS = "ExerciseRunner";
   private static final long TIMEOUT_SEC = 10;
   private final ObjectMapper mapper = new ObjectMapper();
@@ -39,15 +39,18 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
   @Override
   public SubmissionResultDTO executeCode(String studentCode, List<TestCase> tests) {
-    if (tests == null || tests.isEmpty()) {
+    Objects.requireNonNull(studentCode);
+    Objects.requireNonNull(tests);
+    if (tests.isEmpty()) {
       return new SubmissionResultDTO(false, "ERROR", "Aucun test à exécuter.", List.of());
     }
+    logger.info("🧪 Exécution de code : {} tests reçus", tests.size());
     Path tempDir = null;
     try {
       tempDir = Files.createTempDirectory("aicodementor_exec_");
       return processExecution(tempDir, studentCode, tests);
     } catch (Exception e) {
-      LOGGER.log(Level.SEVERE, "Erreur execution", e);
+      logger.error("💥 Erreur système lors de l'exécution : {}", e.getMessage());
       return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur système : " + e.getMessage(), List.of());
     } finally {
       deleteDirectory(tempDir);
@@ -55,6 +58,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   }
 
   private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
+    Objects.requireNonNull(code);
     var generated = generateSource(code, tests);
     var sourcePath = dir.resolve(RUNNER_CLASS + ".java");
     Files.writeString(sourcePath, generated.content());
@@ -74,6 +78,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
 
     var process = pb.start();
     if (!process.waitFor(10, TimeUnit.SECONDS) || process.exitValue() != 0) {
+      logger.warn("❌ Échec de la compilation");
       var msg = Files.readString(log.toPath());
       return new SubmissionResultDTO(false, "COMPILATION_ERROR", cleanLog(msg, offset), List.of());
     }
@@ -87,8 +92,10 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     pb.redirectErrorStream(true);
     pb.redirectOutput(log);
 
+    logger.info("🏃 Lancement des tests JUnit...");
     var process = pb.start();
     if (!process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
+      logger.error("⏱️ Timeout détecté après {}s", TIMEOUT_SEC);
       process.destroyForcibly();
       return "TIMEOUT_HAPPENED";
     }
@@ -199,9 +206,9 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     if (path == null || !Files.exists(path)) return;
     try (var walk = Files.walk(path)) {
       walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
-        if (!f.delete()) LOGGER.fine("Fichier non supprimé : " + f);
+        if (!f.delete()) logger.debug("Fichier non supprimé : {}", f);
       });
-    } catch (IOException e) { LOGGER.warning("Erreur nettoyage : " + e.getMessage()); }
+    } catch (IOException e) { logger.warn("Erreur nettoyage : " + e.getMessage()); }
   }
 
   private record GeneratedSource(String content, int lineOffset) {}

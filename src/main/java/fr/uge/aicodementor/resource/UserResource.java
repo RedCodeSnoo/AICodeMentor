@@ -10,6 +10,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
 
@@ -19,6 +21,7 @@ import java.util.Objects;
 @Consumes(MediaType.APPLICATION_JSON)
 @SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
 public class UserResource {
+  private static final Logger logger = LoggerFactory.getLogger(UserResource.class);
 
   @Inject
   private UserRepository userRepository;
@@ -26,10 +29,12 @@ public class UserResource {
   @POST
   @Operation(summary = "Créer un nouvel utilisateur")
   public Response createUser(CreateUserDTO dto) {
+    logger.info("Tentative de creation utilisateur pour : {}", dto.email());
     Objects.requireNonNull(dto);
     var newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
     var savedUser = userRepository.save(newUser);
 
+    logger.info("Nouvel utilisateur cree : {} ({})", savedUser.getEmail(), savedUser.getRole());
     return Response.status(Response.Status.CREATED)
       .entity(UserResponseDTO.fromEntity(savedUser))
       .build();
@@ -38,6 +43,7 @@ public class UserResource {
   @GET
   @Operation(summary = "Lister tous les utilisateurs")
   public Response getAllUsers() {
+    logger.info("Recuperation de la liste des utilisateurs");
     var dtos = userRepository.findAll().stream()
       .map(UserResponseDTO::fromEntity)
       .toList();
@@ -48,11 +54,14 @@ public class UserResource {
   @Path("/{id}")
   @Operation(summary = "Supprimer un utilisateur")
   public Response deleteUser(@PathParam("id") Long id) {
+    logger.debug("Demande de suppression utilisateur ID: {}", id);
     Objects.requireNonNull(id);
     if (userRepository.findById(id).isEmpty()) {
+      logger.warn("Echec suppression : Utilisateur introuvable ID: {}", id);
       throw new NotFoundException("Utilisateur non trouvé avec l'ID: " + id);
     }
     userRepository.deleteById(id);
+    logger.info("Suppression de l'utilisateur ID: {}", id);
     return Response.noContent().build();
   }
 }

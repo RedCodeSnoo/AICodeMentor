@@ -11,6 +11,8 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,6 +22,7 @@ import java.util.List;
 @Produces(MediaType.APPLICATION_JSON)
 @SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
 public class StatsResource {
+  private static final Logger logger = LoggerFactory.getLogger(StatsResource.class);
 
   @Inject private AnswerRepository answerRepository;
   @Inject private ExerciseRepository exerciseRepository;
@@ -27,6 +30,7 @@ public class StatsResource {
   @GET
   @Path("/student/{userId}")
   public Response getStudentStats(@PathParam("userId") Long userId) {
+    logger.info("Calcul des statistiques pour l'utilisateur ID: {}", userId);
     var completed = answerRepository.countDistinctExercisesSolvedByUser(userId);
     var totalPub = exerciseRepository.countPublishedExercises();
 
@@ -41,6 +45,7 @@ public class StatsResource {
       answerRepository.countSolvedByDifficulty(userId),
       answerRepository.countSolvedByLanguage(userId)
     );
+    logger.info("Statistiques generees pour l'utilisateur ID: {} ({} exercices resolus)", userId, completed);
     return Response.ok(stats).build();
   }
 
@@ -50,6 +55,7 @@ public class StatsResource {
   }
 
   private double computeAvgAttempts(Long userId, long completed) {
+    logger.debug("Calcul de la serie d'activite (streak) pour l'ID: {}", userId);
     if (completed == 0) return 0.0;
     var totalAttempts = answerRepository.countTotalAttemptsForSolvedExercises(userId);
     return Math.round(((double) totalAttempts / completed) * 10.0) / 10.0;

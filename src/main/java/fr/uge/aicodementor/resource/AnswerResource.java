@@ -17,6 +17,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
 
@@ -26,6 +28,7 @@ import java.util.Objects;
 @Consumes(MediaType.APPLICATION_JSON)
 @SuppressWarnings("unused") // Justification: Classe et champs gérés par le conteneur CDI/JAX-RS
 public class AnswerResource {
+  private static final Logger logger = LoggerFactory.getLogger(AnswerResource.class);
 
   @Inject private ExerciseRepository exerciseRepository;
   @Inject private AnswerRepository answerRepository;
@@ -38,17 +41,19 @@ public class AnswerResource {
   @Operation(summary = "Soumet une réponse")
   public Response create(CreateAnswerDTO dto) {
     Objects.requireNonNull(dto);
+    logger.info("Nouvelle soumission recue pour l'exercice ID: {} par l'utilisateur ID: {}", dto.exerciseId(), dto.answeredById());
     var exercise = exerciseRepository.findById(dto.exerciseId())
       .orElseThrow(() -> new NotFoundException("Exercice introuvable"));
     var user = userRepository.findById(dto.answeredById())
       .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
 
     var result = testService.executeCode(dto.code(), testCaseRepository.findByExercise(exercise));
+    logger.info("Code execute pour user: {} - Status: {}", dto.answeredById(), result.globalStatus());
     var answer = new Answer(dto.code(), result.globalStatus(), result.feedback(), user, exercise);
 
     attachResults(result, answer);
     answerRepository.save(answer);
-
+    logger.info("Reponse enregistree pour user: {} sur exercice: {} - Statut: {}", dto.answeredById(), dto.exerciseId(), result.globalStatus());
     return Response.status(Response.Status.CREATED).entity(result).build();
   }
 
@@ -68,6 +73,9 @@ public class AnswerResource {
   @Path("/last/user/{userId}/exercise/{exerciseId}")
   @Transactional
   public Response getLastAnswer(@PathParam("userId") Long userId, @PathParam("exerciseId") Long exerciseId) {
+    Objects.requireNonNull(userId);
+    Objects.requireNonNull(exerciseId);
+    logger.debug("Recuperation de la derniere reponse pour user: {} et exercice: {}", userId, exerciseId);
     return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
       .map(AnswerResponseDTO::fromEntity)
       .map(dto -> Response.ok(dto).build())
