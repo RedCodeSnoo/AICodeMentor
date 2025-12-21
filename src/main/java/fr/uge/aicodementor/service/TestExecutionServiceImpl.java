@@ -45,7 +45,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       return new SubmissionResultDTO(false, "ERROR", "Aucun test à exécuter.", List.of());
     }
     logger.info("🧪 Exécution de code : {} tests reçus", tests.size());
-    Path tempDir = null;
+    var tempDir = (Path) null;
     try {
       tempDir = Files.createTempDirectory("aicodementor_exec_");
       return processExecution(tempDir, studentCode, tests);
@@ -58,7 +58,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   }
 
   private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
-    Objects.requireNonNull(code);
     var generated = generateSource(code, tests);
     var sourcePath = dir.resolve(RUNNER_CLASS + ".java");
     Files.writeString(sourcePath, generated.content());
@@ -108,7 +107,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
     imports.forEach(i -> sb.append(i).append("\n"));
 
     sb.append("\npublic class ").append(RUNNER_CLASS).append(" {\n");
-    int offset = (int) sb.toString().lines().count();
+    var offset = (int) sb.toString().lines().count();
 
     appendBody(sb, code);
     sb.append("\n// --- TESTS ---\n");
@@ -212,6 +211,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
   }
 
   private record GeneratedSource(String content, int lineOffset) {}
+
   private record RawResult(String name, boolean passed, String msg) {}
 
   private String getMainMethodCode() {
@@ -242,7 +242,6 @@ public class TestExecutionServiceImpl implements TestExecutionService {
             System.out.println("]");
             System.out.println("###RESULT_END###");
         } catch (Exception e) {
-            e.printStackTrace();
             System.exit(1);
         }
       }

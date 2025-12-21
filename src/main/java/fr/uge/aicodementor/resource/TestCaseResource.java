@@ -29,8 +29,8 @@ public class TestCaseResource {
   @Path("/exercise/{id}")
   @Operation(summary = "Trouver les test cases d'un exercice")
   public Response getByExercise(@PathParam("id") Long id) {
-    logger.info("Demande des tests pour l'exercice ID: {}", id);
     Objects.requireNonNull(id);
+    logger.info("Demande des tests pour l'exercice ID: {}", id);
     var exercise = exerciseRepository.findById(id)
       .orElseThrow(() -> {
         logger.warn("Echec recuperation tests : Exercice introuvable ID: {}", id);

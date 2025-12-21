@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 @Path("/stats")
 @ApplicationScoped
@@ -30,6 +31,7 @@ public class StatsResource {
   @GET
   @Path("/student/{userId}")
   public Response getStudentStats(@PathParam("userId") Long userId) {
+    Objects.requireNonNull(userId);
     logger.info("Calcul des statistiques pour l'utilisateur ID: {}", userId);
     var completed = answerRepository.countDistinctExercisesSolvedByUser(userId);
     var totalPub = exerciseRepository.countPublishedExercises();
@@ -75,8 +77,8 @@ public class StatsResource {
   }
 
   private int countConsecutiveDays(List<java.sql.Date> dates) {
-    int streak = 1;
-    for (int i = 0; i < dates.size() - 1; i++) {
+    var streak = 1;
+    for (var i = 0; i < dates.size() - 1; i++) {
       var d1 = dates.get(i).toLocalDate();
       var d2 = dates.get(i + 1).toLocalDate();
       if (d1.minusDays(1).equals(d2)) {

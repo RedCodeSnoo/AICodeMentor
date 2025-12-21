@@ -40,6 +40,8 @@ public class AnswerRepository {
 
   @Transactional
   public void saveHint(Long answerResultId, String hint) {
+    Objects.requireNonNull(answerResultId);
+    Objects.requireNonNull(hint);
     logger.debug("Mise a jour d'un indice pour AnswerResult ID: {}", answerResultId);
     entityManager.createQuery("UPDATE AnswerResult r SET r.hint = :hint WHERE r.id = :id")
       .setParameter("hint", hint)

@@ -49,7 +49,7 @@ public class LocalLLMService implements LLMService {
     logger.info("🔥 [LLM] Init pool ({}) : {}", POOL_SIZE, modelPath);
 
     LlamaModel.setLogger(LogFormat.TEXT, (lvl, msg) -> {
-      String message = msg.trim();
+      var message = msg.trim();
       if (message.isEmpty()) return;
 
       if ("ERROR".equals(lvl.name()) || "WARN".equals(lvl.name())) {
@@ -57,12 +57,11 @@ public class LocalLLMService implements LLMService {
       }
     });
 
-    for (int i = 0; i < POOL_SIZE; i++) {
+    for (var i = 0; i < POOL_SIZE; i++) {
       createAndAddModel(i);
       logger.debug("création model llm {}", i);
     }
   }
-
 
   private void createAndAddModel(int index) {
     try {
@@ -113,6 +112,8 @@ public class LocalLLMService implements LLMService {
   public String modifyExercise(String targetType, String instruction, String currentContent, ExerciseContext context) {
     Objects.requireNonNull(targetType);
     Objects.requireNonNull(instruction);
+    Objects.requireNonNull(currentContent);
+    Objects.requireNonNull(context);
     logger.info("Modification exercise {}", targetType);
 
     return switch (targetType) {
@@ -206,6 +207,11 @@ public class LocalLLMService implements LLMService {
 
   @Override
   public String generateHint(String desc, String sol, String code, String fail, String err) {
+    Objects.requireNonNull(desc);
+    Objects.requireNonNull(sol);
+    Objects.requireNonNull(code);
+    Objects.requireNonNull(fail);
+    Objects.requireNonNull(err);
     logger.info("generate Hint");
     var usr = """
         CONTEXTE DE L'EXERCICE :
@@ -334,11 +340,15 @@ public class LocalLLMService implements LLMService {
   }
 
   public void streamSkeleton(String userPrompt, Consumer<String> onToken) {
+    Objects.requireNonNull(userPrompt);
+    Objects.requireNonNull(onToken);
     logger.info("streaming skeleton");
     streamRaw(PROMPT_SKELETON, "Subject: " + userPrompt, onToken);
   }
 
   public void streamSolution(String jsonSkeletonStr, Consumer<String> onToken) {
+    Objects.requireNonNull(jsonSkeletonStr);
+    Objects.requireNonNull(onToken);
     logger.info("streaming solution");
     var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
     var prompt = IMPLICIT_IMPORTS + PROMPT_GEN_SOL;
@@ -347,6 +357,8 @@ public class LocalLLMService implements LLMService {
   }
 
   public void streamTests(String jsonSkeletonStr, Consumer<String> onToken) {
+    Objects.requireNonNull(jsonSkeletonStr);
+    Objects.requireNonNull(onToken);
     logger.info("streaming tests");
     var s = mapJsonToSkeleton(parseJsonSafe(jsonSkeletonStr));
     var nb = 3;
@@ -357,6 +369,9 @@ public class LocalLLMService implements LLMService {
   }
 
   public LLMGenerationResultDTO assembleResult(String jsonSkeleton, String solutionCode, String testsCode) {
+    Objects.requireNonNull(jsonSkeleton);
+    Objects.requireNonNull(solutionCode);
+    Objects.requireNonNull(testsCode);
     logger.info("assemble jsonSkeleton + solutionCode + testsCode");
     var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
     var cleanSol = cleanWrapper(extractJava(solutionCode));

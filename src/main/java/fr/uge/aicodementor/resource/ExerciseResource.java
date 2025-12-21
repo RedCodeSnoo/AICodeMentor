@@ -70,8 +70,8 @@ public class ExerciseResource {
 
   private List<TestCase> createTempTestCases(List<String> codes, Exercise exercise) {
     var list = new ArrayList<TestCase>();
-    int order = 1;
-    for (String code : codes) {
+    var order = 1;
+    for (var code : codes) {
       list.add(new TestCase(code, order++, true, exercise));
     }
     return list;
@@ -147,7 +147,7 @@ public class ExerciseResource {
 
         var finalResult = llmService.assembleResult(jsonBuf.toString(), solBuf.toString(), testBuf.toString());
 
-        try (Response resp = saveExerciseWithTransaction(dto.teacherId(), finalResult)) {
+        try (var resp = saveExerciseWithTransaction(dto.teacherId(), finalResult)) {
           var dtoResult = (ExerciseResponseDTO) resp.getEntity();
           var newId = dtoResult.id();
           writeToStream(output, "\n[STEP]DONE:" + newId + "\n");
@@ -185,7 +185,7 @@ public class ExerciseResource {
 
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exercice introuvable"));
 
-    List<String> existingTests = ex.getTestCases().stream()
+    var existingTests = ex.getTestCases().stream()
       .map(TestCase::getJunitCode)
       .collect(Collectors.toList());
 
@@ -196,7 +196,7 @@ public class ExerciseResource {
       existingTests
     );
 
-    String contentToRefine = dto.currentContent();
+    var contentToRefine = dto.currentContent();
     if (contentToRefine == null || contentToRefine.isBlank()) {
       if ("TEST".equals(dto.targetType())) {
         if (dto.targetId() != null && dto.targetId() > 0) {
@@ -209,9 +209,9 @@ public class ExerciseResource {
       }
     }
 
-    String result = llmService.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
+    var result = llmService.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
 
-    ObjectNode jsonRes = mapper.createObjectNode();
+    var jsonRes = mapper.createObjectNode();
     jsonRes.put("result", result);
     return Response.ok(jsonRes).build();
   }
@@ -233,17 +233,20 @@ public class ExerciseResource {
 
   @GET @Path("/{id}")
   public Response getById(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     return exerciseRepository.findById(id).map(ExerciseResponseDTO::fromEntity)
       .map(dto -> Response.ok(dto).build()).orElse(Response.status(404).build());
   }
 
   @GET @Path("/teacher/{teacherId}")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
+    Objects.requireNonNull(teacherId);
     return Response.ok(exerciseRepository.findByTeacherId(teacherId).stream().map(ExerciseResponseDTO::fromEntity).toList()).build();
   }
 
   @GET @Path("/user/{userId}/solved")
   public Response getSolvedExerciseIds(@PathParam("userId") Long userId) {
+    Objects.requireNonNull(userId);
     return Response.ok(answerRepository.findSolvedExerciseIdsByUser(userId)).build();
   }
 
@@ -275,14 +278,14 @@ public class ExerciseResource {
   }
 
   private void saveTestCases(Exercise ex, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
-    int order = 1;
+    var order = 1;
     for (var tc : tests) {
       testCaseRepository.save(new TestCase(tc.junitCode(), order++, tc.visible(), ex));
     }
   }
 
   private void saveTestCasesFromDto(Exercise ex, List<UpdateExerciseDTO.TestCaseDTO> tests) {
-    int order = 1;
+    var order = 1;
     for (var tcDto : tests) {
       testCaseRepository.save(new TestCase(tcDto.junitCode(), order++, tcDto.visible(), ex));
     }
@@ -290,6 +293,7 @@ public class ExerciseResource {
 
   @DELETE @Path("/{id}") @Transactional
   public Response deleteExercise(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     exerciseRepository.delete(id);
     logger.info("Suppression de l'exercice ID: {}", id);
     return Response.noContent().build();

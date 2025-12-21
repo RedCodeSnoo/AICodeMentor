@@ -29,8 +29,8 @@ public class UserResource {
   @POST
   @Operation(summary = "Créer un nouvel utilisateur")
   public Response createUser(CreateUserDTO dto) {
-    logger.info("Tentative de creation utilisateur pour : {}", dto.email());
     Objects.requireNonNull(dto);
+    logger.info("Tentative de creation utilisateur pour : {}", dto.email());
     var newUser = new User(dto.email(), dto.firstName(), dto.lastName(), dto.role());
     var savedUser = userRepository.save(newUser);
 
@@ -54,8 +54,8 @@ public class UserResource {
   @Path("/{id}")
   @Operation(summary = "Supprimer un utilisateur")
   public Response deleteUser(@PathParam("id") Long id) {
-    logger.debug("Demande de suppression utilisateur ID: {}", id);
     Objects.requireNonNull(id);
+    logger.debug("Demande de suppression utilisateur ID: {}", id);
     if (userRepository.findById(id).isEmpty()) {
       logger.warn("Echec suppression : Utilisateur introuvable ID: {}", id);
       throw new NotFoundException("Utilisateur non trouvé avec l'ID: " + id);

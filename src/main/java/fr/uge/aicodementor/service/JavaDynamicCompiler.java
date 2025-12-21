@@ -16,9 +16,9 @@ public class JavaDynamicCompiler {
   private static final Logger logger = LoggerFactory.getLogger(JavaDynamicCompiler.class);
 
   public static Class<?> compile(String className, String sourceCode, long lineOffset) throws CompilationException {
-    logger.info("Compilation en mémoire de : {}", className);
     Objects.requireNonNull(className);
     Objects.requireNonNull(sourceCode);
+    logger.info("Compilation en mémoire de : {}", className);
 
     var compiler = ToolProvider.getSystemJavaCompiler();
     var diagnostics = new DiagnosticCollector<JavaFileObject>();
