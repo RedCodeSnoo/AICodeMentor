@@ -21,7 +21,7 @@ interface ExerciseData {
   title: string;
   description: string;
   difficulty: string;
-  language: string;
+  language: string; // Déjà présent
   functionSignature: string;
   solutionCode: string;
   published: boolean;
@@ -55,7 +55,6 @@ const GlobalRefineBar = ({
   const [selectedTestId, setSelectedTestId] = useState<string>("");
   const [input, setInput] = useState("");
 
-  // Met à jour l'ID du test sélectionné par défaut si on passe en mode TEST
   useEffect(() => {
     if ((target === 'TEST') && testCases.length > 0 && !selectedTestId) {
         setSelectedTestId(testCases[0].id?.toString() || "");
@@ -66,7 +65,7 @@ const GlobalRefineBar = ({
       if (!input.trim()) return;
       const tId = (target === 'TEST' && selectedTestId) ? parseInt(selectedTestId) : undefined;
       onRefine(target, input, tId);
-      setInput(""); // Reset prompt après envoi
+      setInput("");
   };
 
   return (
@@ -76,7 +75,6 @@ const GlobalRefineBar = ({
                 <label className="label mb-0 has-text-info-dark">🤖 Assistant IA :</label>
             </div>
 
-            {/* SÉLECTEUR DE CIBLE */}
             <div className="column is-narrow">
                 <div className="select">
                     <select value={target} onChange={e => setTarget(e.target.value)}>
@@ -90,7 +88,6 @@ const GlobalRefineBar = ({
                 </div>
             </div>
 
-            {/* SÉLECTEUR DE TEST (Si mode TEST choisi) */}
             {target === 'TEST' && (
                 <div className="column is-narrow animate__animated animate__fadeInLeft">
                     <div className="select">
@@ -105,7 +102,6 @@ const GlobalRefineBar = ({
                 </div>
             )}
 
-            {/* CHAMP TEXTE PROMPT */}
             <div className="column">
                 <input
                   className="input"
@@ -145,7 +141,6 @@ export function ExerciseEditorPage() {
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
 
-  // Chargement des données
   useEffect(() => {
     fetch(`/api/exercises/${exerciseId}`)
       .then(res => res.json())
@@ -162,18 +157,15 @@ export function ExerciseEditorPage() {
       .catch(err => console.error(err));
   }, [exerciseId]);
 
-  // --- LOGIQUE DE RAFFINEMENT CENTRALISÉE ---
   const handleGlobalRefine = async (targetType: string, instruction: string, targetId?: number) => {
       if (!exercise) return;
       setIsRefining(true);
 
       let currentContent = "";
-      // Pour TEST, on envoie le code actuel pour aider le LLM (sauf si c'est ADD_TEST)
       if (targetType === 'TEST' && targetId !== undefined) {
         const test = exercise.testCases.find(tc => tc.id === targetId);
         if (test) currentContent = test.junitCode;
       }
-      // Idem pour les autres champs, si on a déjà des modifs non sauvegardées
       if (targetType === 'TITLE') currentContent = exercise.title;
       if (targetType === 'DESCRIPTION') currentContent = exercise.description;
       if (targetType === 'SIGNATURE') currentContent = exercise.functionSignature;
@@ -188,7 +180,6 @@ export function ExerciseEditorPage() {
         const data = await res.json();
 
         if (res.ok) {
-          // Mise à jour UNIQUEMENT du state local (Pas de sauvegarde DB)
           setExercise(prev => {
               if (!prev) return null;
 
@@ -206,7 +197,7 @@ export function ExerciseEditorPage() {
 
               if (targetType === 'ADD_TEST') {
                   const newTest: TestCase = {
-                      id: -Date.now(), // ID Temporaire pour le front uniquement
+                      id: -Date.now(),
                       junitCode: data.result,
                       visible: true,
                       orderIndex: prev.testCases.length + 1
@@ -273,7 +264,7 @@ export function ExerciseEditorPage() {
       solutionCode: exercise.solutionCode,
       published: publish,
       concepts: exercise.concepts.map(c => c.name),
-      testCases: exercise.testCases // On envoie TOUS les tests, y compris ceux avec ID négatif
+      testCases: exercise.testCases
     };
     const res = await fetch(`/api/exercises/${exercise.id}`, {
       method: 'PUT',
@@ -300,7 +291,6 @@ export function ExerciseEditorPage() {
     <section className="section">
       <div className="container">
 
-        {/* HEADER */}
         <div className="level mb-5">
           <div className="level-left">
             <div>
@@ -313,18 +303,16 @@ export function ExerciseEditorPage() {
           </div>
         </div>
 
-        {/* --- BARRE D'OUTILS IA CENTRALISÉE --- */}
         <GlobalRefineBar
             loading={isRefining}
             onRefine={handleGlobalRefine}
             testCases={exercise.testCases}
         />
 
-        {/* CONTENU PRINCIPAL */}
         <div className="columns">
             <div className="column">
                 <div className="field">
-                  <label className="label">Titre</label>
+                  <label className="label">Titre ({exercise.language})</label>
                   <input className="input" value={exercise.title} onChange={e => setExercise({...exercise, title: e.target.value})} />
                 </div>
             </div>
@@ -388,7 +376,15 @@ export function ExerciseEditorPage() {
           <div className="column">
             <label className="label">Signature (Squelette)</label>
             <div style={{border: '1px solid #dbdbdb'}}>
-                <Editor height="200px" language="java" theme="vs-dark" value={exercise.functionSignature} onChange={v => setExercise({...exercise, functionSignature: v || ''})} options={{tabSize: 2, minimap: {enabled: false}}} />
+                <Editor
+                    height="200px"
+                    // [MODIF] Langage dynamique
+                    language={exercise.language.toLowerCase()}
+                    theme="vs-dark"
+                    value={exercise.functionSignature}
+                    onChange={v => setExercise({...exercise, functionSignature: v || ''})}
+                    options={{tabSize: 2, minimap: {enabled: false}}}
+                />
             </div>
           </div>
 
@@ -405,31 +401,48 @@ export function ExerciseEditorPage() {
             </div>
 
             {verifyResult && (
-                <article className={`message is-small mb-3 ${verifyResult.success ? 'is-success' : 'is-danger'}`}>
-                  <div className="message-header">
-                    <p>{verifyResult.success ? "✅ Valide" : "❌ Invalide"}</p>
-                    <button className="delete" onClick={() => setVerifyResult(null)}></button>
-                  </div>
-                  {!verifyResult.success && verifyResult.results.length > 0 && (
-                     <div className="message-body p-2">
-                        {verifyResult.results.map((res, i) => !res.passed && (
-                            <div key={i} className="is-size-7 has-text-danger">
-                                • Test #{i+1}: {res.message}
-                            </div>
-                        ))}
-                     </div>
-                  )}
-                </article>
-            )}
+                            <article className={`message is-small mb-3 ${verifyResult.success ? 'is-success' : 'is-danger'}`}>
+                              <div className="message-header">
+                                <p>{verifyResult.success ? "✅ Valide" : "❌ Invalide"}</p>
+                                <button className="delete" onClick={() => setVerifyResult(null)}></button>
+                              </div>
+                              <div className="message-body p-2">
+                                 {/* C'est ICI que ça manquait : Affichage de l'erreur globale (Syntaxe/Compil) */}
+                                 {!verifyResult.success && verifyResult.feedback && (
+                                    <div className="notification is-danger is-light mb-2" style={{ whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '0.8em' }}>
+                                        {verifyResult.feedback}
+                                    </div>
+                                 )}
+
+                                 {/* Affichage des erreurs unitaires s'il y en a */}
+                                 {!verifyResult.success && verifyResult.results.length > 0 && (
+                                    <div>
+                                        {verifyResult.results.map((res, i) => !res.passed && (
+                                            <div key={i} className="is-size-7 has-text-danger">
+                                                <strong>• Test #{i+1}:</strong> {res.message}
+                                            </div>
+                                        ))}
+                                    </div>
+                                 )}
+                              </div>
+                            </article>
+                        )}
 
             <div style={{border: '1px solid #dbdbdb'}}>
-                <Editor height="200px" language="java" theme="vs-dark" value={exercise.solutionCode} onChange={v => setExercise({...exercise, solutionCode: v || ''})} options={{tabSize: 2, minimap: {enabled: false}}} />
+                <Editor
+                    height="200px"
+                    // [MODIF] Langage dynamique
+                    language={exercise.language.toLowerCase()}
+                    theme="vs-dark"
+                    value={exercise.solutionCode}
+                    onChange={v => setExercise({...exercise, solutionCode: v || ''})}
+                    options={{tabSize: 2, minimap: {enabled: false}}}
+                />
             </div>
           </div>
         </div>
 
-        {/* TESTS UNITAIRES */}
-        <h3 className="title is-5 mt-5">Tests Unitaires (JUnit 5)</h3>
+        <h3 className="title is-5 mt-5">Tests Unitaires ({exercise.language})</h3>
         {exercise.testCases.map((tc, idx) => (
           <div key={tc.id || idx} className="box p-3" style={{borderLeft: tc.visible ? '4px solid #48c774' : '4px solid #ccc'}}>
              <div className="level is-mobile mb-2">
@@ -453,7 +466,8 @@ export function ExerciseEditorPage() {
              <div style={{border: '1px solid #eee'}}>
                  <Editor
                     height="100px"
-                    language="java"
+                    // [MODIF] Langage dynamique
+                    language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={tc.junitCode}
                     options={{ minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2 }}
@@ -471,7 +485,7 @@ export function ExerciseEditorPage() {
             ...exercise,
             testCases: [...exercise.testCases, {
                 id: -Date.now(),
-                junitCode: "@Test\nvoid testNew() {\n  // Code manuel\n}",
+                junitCode: exercise.language === 'PYTHON' ? "def test_new(self):\n    self.assertEqual(1, 1)" : "@Test\nvoid testNew() {\n  // Code manuel\n}",
                 visible: false
             }]
           });

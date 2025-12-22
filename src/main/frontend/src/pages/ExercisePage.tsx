@@ -10,9 +10,10 @@ interface Exercise {
   description: string;
   functionSignature: string;
   difficulty: string;
+  language: string; // [MODIF] Ajout du champ langage
   concepts?: { id: number, name: string }[];
-  createdAt: string;  // Nouveau champ
-  updatedAt?: string; // Nouveau champ (optionnel)
+  createdAt: string;
+  updatedAt?: string;
 }
 
 interface TestResult {
@@ -32,6 +33,7 @@ interface SubmissionResult {
 
 const extractExpectedActual = (message: string) => {
   if (!message) return null;
+  // Regex basique, peut varier selon JUnit/Unittest
   const regex = /expected: <(.*?)> but was: <(.*?)>/;
   const match = message.match(regex);
   if (match) {
@@ -68,7 +70,6 @@ export function ExercisePage() {
       .then((data: Exercise) => {
         setExercise(data);
 
-        // Si l'utilisateur est connecté, on cherche sa dernière réponse pour reprendre là où il s'est arrêté
         if (currentUser) {
             fetch(`/api/answers/last/user/${currentUser.id}/exercise/${exerciseId}`)
                 .then(res => {
@@ -134,7 +135,6 @@ export function ExercisePage() {
       setSubmissionResult(result);
 
       if (result.results && result.results.length > 0) {
-        // Sélectionner automatiquement le premier test échoué
         const firstFailedIndex = result.results.findIndex(r => !r.passed);
         setSelectedTestIndex(firstFailedIndex >= 0 ? firstFailedIndex : 0);
       }
@@ -222,11 +222,14 @@ export function ExercisePage() {
                 <div>
                     <div className="is-flex is-align-items-center mb-1">
                       <h1 className="title mr-3 mb-0">{exercise.title}</h1>
-                      <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)}`}>
+                      <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)} mr-2`}>
                         {exercise.difficulty}
                       </span>
+                      {/* [MODIF] Affichage du badge langage */}
+                      <span className="tag is-info is-medium" style={{fontWeight: 'bold'}}>
+                        {exercise.language}
+                      </span>
                     </div>
-                    {/* --- AFFICHAGE DES DATES --- */}
                     <p className="is-size-7 has-text-grey">
                         Créé le {new Date(exercise.createdAt).toLocaleDateString('fr-FR')}
                         {exercise.updatedAt && exercise.updatedAt !== exercise.createdAt && (
@@ -247,7 +250,6 @@ export function ExercisePage() {
           </div>
         </div>
 
-        {/* Tags des concepts */}
         <div className="tags mb-5">
           {exercise.concepts && exercise.concepts.map(c => (
             <span key={c.id} className="tag is-info is-light is-rounded">
@@ -256,7 +258,6 @@ export function ExercisePage() {
           ))}
         </div>
 
-        {/* Énoncé */}
         <div className="box has-background-white-ter mb-5">
             <h3 className="title is-5">Énoncé</h3>
             <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
@@ -273,12 +274,11 @@ export function ExercisePage() {
           </div>
         )}
 
-        {/* Éditeur de code */}
-        <h2 className="subtitle is-4">Votre Solution</h2>
+        <h2 className="subtitle is-4">Votre Solution ({exercise.language})</h2>
         <div className="box p-0 mb-5" style={{ border: '1px solid #dbdbdb' }}>
           <Editor
             height="40vh"
-            language="java"
+            language={exercise.language ? exercise.language.toLowerCase() : 'java'}
             theme="vs-dark"
             value={code}
             onChange={handleEditorChange}
@@ -294,11 +294,9 @@ export function ExercisePage() {
           <span>Soumettre la solution</span>
         </button>
 
-        {/* --- RÉSULTATS --- */}
         {submissionResult && (
           <div className="mt-6 animate__animated animate__fadeIn">
 
-            {/* Notification Globale */}
             <div className={`notification ${getStatusColor(submissionResult.globalStatus)}`}>
               <p className="is-size-5 has-text-weight-bold">
                 {submissionResult.globalStatus === 'SUCCESS' ? "Bravo ! Tous les tests passent." : "Certains tests ont échoué."}
@@ -306,11 +304,9 @@ export function ExercisePage() {
               {submissionResult.feedback && <p className="mt-2" style={{fontFamily: 'monospace'}}>{submissionResult.feedback}</p>}
             </div>
 
-            {/* Interface Master-Detail des résultats */}
             {submissionResult.results && submissionResult.results.length > 0 && (
               <div className="columns is-variable is-4 mt-4">
 
-                {/* COLONNE GAUCHE : LISTE DES TESTS */}
                 <div className="column is-one-third">
                   <h3 className="title is-6 has-text-grey mb-3">LISTE DES TESTS</h3>
 
@@ -342,7 +338,6 @@ export function ExercisePage() {
                               </span>
                             </button>
 
-                            {/* Bouton pour demander un indice */}
                             {!res.passed && (
                                 <button
                                     className={`button ${hasHint ? 'is-warning' : 'is-info is-outlined'} ${isLoadingThis ? 'is-loading' : ''}`}
@@ -369,7 +364,6 @@ export function ExercisePage() {
                   </div>
                 </div>
 
-                {/* COLONNE DROITE : DÉTAILS DU TEST SÉLECTIONNÉ */}
                 <div className="column">
                   <h3 className="title is-6 has-text-grey mb-3">DÉTAILS DU RÉSULTAT</h3>
 
@@ -449,7 +443,7 @@ export function ExercisePage() {
                                       <div style={{ height: '200px', border: `1px solid ${borderColor}`, borderRadius: '4px', overflow: 'hidden' }}>
                                         <Editor
                                           height="100%"
-                                          language="java"
+                                          language={exercise?.language ? exercise.language.toLowerCase() : 'java'}
                                           theme="vs-dark"
                                           value={test.testCode}
                                           options={{ readOnly: true, minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2, insertSpaces: true, detectIndentation: false, fontSize: 12, scrollBeyondLastLine: false, renderLineHighlight: 'none' }}

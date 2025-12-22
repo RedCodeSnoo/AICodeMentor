@@ -12,6 +12,7 @@ interface Exercise {
     title: string;
     description: string;
     difficulty: string;
+    language: string; // [MODIF] Ajout du champ langage
     published: boolean;
     createdBy: { id: number };
     createdAt: string;
@@ -22,8 +23,8 @@ function ExerciseList() {
     const [exercises, setExercises] = useState<Exercise[]>([]);
     const [solvedIds, setSolvedIds] = useState<number[]>([]);
 
-    // États pour le Streaming
     const [prompt, setPrompt] = useState<string>("");
+    const [language, setLanguage] = useState<string>("JAVA");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [streamLog, setStreamLog] = useState("");
     const logContainerRef = useRef<HTMLDivElement>(null);
@@ -31,14 +32,12 @@ function ExerciseList() {
     const { currentUser, logout, deleteCurrentAccount } = useUser();
     const navigate = useNavigate();
 
-    // Scroll automatique du terminal
     useEffect(() => {
         if (logContainerRef.current) {
             logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
         }
     }, [streamLog]);
 
-    // Chargement des exercices existants
     useEffect(() => {
         if (!currentUser) return;
         let url = '/api/exercises';
@@ -48,7 +47,7 @@ function ExerciseList() {
             .then(res => res.json())
             .then((data: Exercise[]) => {
                 if (currentUser.role === 'STUDENT') setExercises(data.filter(e => e.published));
-                else setExercises(data.sort((a, b) => b.id - a.id)); // Les plus récents en haut
+                else setExercises(data.sort((a, b) => b.id - a.id));
             })
             .catch(err => console.error(err));
 
@@ -60,7 +59,6 @@ function ExerciseList() {
         }
     }, [currentUser]);
 
-    // --- C'EST ICI QUE TOUT SE JOUE ---
     const handleGenerateSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!prompt.trim()) return;
@@ -72,7 +70,11 @@ function ExerciseList() {
             const response = await fetch('/api/exercises/generate/stream', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: prompt, teacherId: currentUser!.id })
+                body: JSON.stringify({
+                    prompt: prompt,
+                    teacherId: currentUser!.id,
+                    language: language
+                })
             });
 
             if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
@@ -91,12 +93,10 @@ function ExerciseList() {
                 fullText += chunk;
                 setStreamLog(prev => prev + chunk);
 
-                // Détection du signal de fin envoyé par le Backend
                 if (fullText.includes("[STEP]DONE:")) {
                     const match = fullText.match(/\[STEP\]DONE:(\d+)/);
                     if (match && match[1]) {
                         const newId = match[1];
-                        // On attend 1 seconde pour voir le message de fin avant de rediriger
                         setTimeout(() => {
                             navigate(`/exercise/${newId}/edit`);
                         }, 1000);
@@ -108,7 +108,6 @@ function ExerciseList() {
         } catch (err: any) {
             console.error(err);
             setStreamLog(prev => prev + `\n\n❌ ERREUR : ${err.message}`);
-            // On n'arrête pas le loading tout de suite pour laisser lire l'erreur
             setTimeout(() => setIsSubmitting(false), 5000);
         }
     };
@@ -133,7 +132,6 @@ function ExerciseList() {
     return (
         <section className="section">
             <div className="container">
-                {/* En-tête */}
                 <div className="level mb-6">
                     <div className="level-left">
                         <div>
@@ -150,7 +148,6 @@ function ExerciseList() {
                     </div>
                 </div>
 
-                {/* --- ZONE GENERATION IA (Teacher Only) --- */}
                 {currentUser.role === 'TEACHER' && (
                     <div className="box mb-6 has-background-info-light" style={{ borderLeft: '5px solid #3298dc' }}>
                         <h2 className="title is-4 has-text-info-dark">✨ Générateur d'Exercice IA</h2>
@@ -172,9 +169,18 @@ function ExerciseList() {
                         ) : (
                             <form onSubmit={handleGenerateSubmit}>
                                 <div className="field has-addons">
+                                    <div className="control">
+                                        <span className="select is-medium">
+                                            <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+                                                <option value="JAVA">Java</option>
+                                                <option value="PYTHON">Python</option>
+                                            </select>
+                                        </span>
+                                    </div>
+
                                     <div className="control is-expanded">
                                         <input className="input is-medium" type="text"
-                                               placeholder="Ex: Exercice sur les Stream en Java..."
+                                               placeholder={language === 'JAVA' ? "Ex: Exercice sur les Stream en Java..." : (language === 'PYTHON' ? "Ex: List comprehensions..." : "Ex: Pointeurs...")}
                                                value={prompt} onChange={(e) => setPrompt(e.target.value)}
                                         />
                                     </div>
@@ -187,32 +193,43 @@ function ExerciseList() {
                     </div>
                 )}
 
-                {/* Liste Exercices */}
                 <div className="columns is-multiline">
-                    {exercises.map(ex => (
-                        <div key={ex.id} className="column is-half">
-                            <div className="card" style={{height: '100%'}}>
-                                <header className="card-header">
-                                    <p className="card-header-title">
-                                        {ex.title}
-                                        <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>{ex.difficulty}</span>
-                                        {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
-                                        {solvedIds.includes(ex.id) && <span className="tag is-success ml-auto">Validé</span>}
-                                    </p>
-                                </header>
-                                <div className="card-content">
-                                    <div className="content">{ex.description?.substring(0, 100)}...</div>
-                                    <p className="is-size-7 has-text-grey mt-2">Créé le {new Date(ex.createdAt).toLocaleDateString()}</p>
+                    {exercises.map(ex => {
+                        const isSolved = solvedIds.includes(ex.id);
+                        return (
+                            <div key={ex.id} className="column is-half">
+                                <div className="card" style={{
+                                    height: '100%',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    border: isSolved ? '2px solid #48c774' : '1px solid #dbdbdb',
+                                    boxShadow: isSolved ? '0 0 10px rgba(72, 199, 116, 0.2)' : ''
+                                }}>
+                                    <header className="card-header">
+                                        <p className="card-header-title">
+                                            {ex.title}
+                                            <span className={`tag ml-2 ${getDifficultyColor(ex.difficulty)}`}>{ex.difficulty}</span>
+                                            {/* [MODIF] Affichage du badge langage */}
+                                            <span className="tag is-info is-light ml-2" style={{fontWeight: 'bold'}}>{ex.language}</span>
+
+                                            {!ex.published && <span className="tag is-warning ml-2">Brouillon</span>}
+                                            {isSolved && <span className="tag is-success ml-auto"><span className="icon is-small mr-1"><i className="fas fa-check"></i></span>Validé</span>}
+                                        </p>
+                                    </header>
+                                    <div className="card-content" style={{ flex: 1 }}>
+                                        <div className="content">{ex.description?.substring(0, 100)}...</div>
+                                        <p className="is-size-7 has-text-grey mt-2">Créé le {new Date(ex.createdAt).toLocaleDateString()}</p>
+                                    </div>
+                                    <footer className="card-footer">
+                                        <Link to={currentUser.role === 'TEACHER' ? `/exercise/${ex.id}/edit` : `/exercise/${ex.id}`}
+                                              className="card-footer-item">
+                                            {currentUser.role === 'TEACHER' ? "Modifier" : "Commencer"}
+                                        </Link>
+                                    </footer>
                                 </div>
-                                <footer className="card-footer">
-                                    <Link to={currentUser.role === 'TEACHER' ? `/exercise/${ex.id}/edit` : `/exercise/${ex.id}`}
-                                          className="card-footer-item">
-                                        {currentUser.role === 'TEACHER' ? "Modifier" : "Commencer"}
-                                    </Link>
-                                </footer>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
         </section>
