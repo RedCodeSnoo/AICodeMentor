@@ -9,14 +9,22 @@ public class LanguageStrategyFactory {
 
   @Inject
   JavaLanguageStrategy javaStrategy;
+
   @Inject
   PythonLanguageStrategy pythonStrategy;
+
+  @Inject
+  JavaScriptLanguageStrategy javascriptStrategy;
+
+  @Inject
+  CLanguageStrategy cStrategy;
 
   public LanguageStrategy get(Language lang) {
     return switch (lang) {
       case JAVA -> javaStrategy;
       case PYTHON -> pythonStrategy;
-      default -> javaStrategy;
+      case JAVASCRIPT -> javascriptStrategy;
+      case C -> cStrategy;
     };
   }
 }

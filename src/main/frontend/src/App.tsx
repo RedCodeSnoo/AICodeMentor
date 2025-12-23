@@ -174,6 +174,8 @@ function ExerciseList() {
                                             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
                                                 <option value="JAVA">Java</option>
                                                 <option value="PYTHON">Python</option>
+                                                <option value="JAVASCRIPT">JavaScript</option>
+                                                <option value="C">C</option>
                                             </select>
                                         </span>
                                     </div>

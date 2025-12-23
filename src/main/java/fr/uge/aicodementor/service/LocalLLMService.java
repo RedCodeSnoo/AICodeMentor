@@ -39,7 +39,9 @@ public class LocalLLMService implements LLMService {
     1. functionSignature:
        - JAVA: single STATIC method signature.
        - PYTHON: def function signature.
-    2. NO class wrapper in signature.
+       - JAVASCRIPT: function signature.
+       - C: IF a struct is needed, write the 'typedef struct {...} Name;' block FOLLOWED by the function prototype.
+    2. NO class wrapper (except for Java implicitly).
     """;
 
   private static final String PROMPT_HINT_SYSTEM = """
@@ -59,7 +61,8 @@ public class LocalLLMService implements LLMService {
 
       var fSol = scope.submit(() -> {
         var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        return extractCode(llmClient.generate(strategy.getSolutionPrompt(), usr, 2048, 0.4f));
+        var rawCode = extractCode(llmClient.generate(strategy.getSolutionPrompt(), usr, 2048, 0.4f));
+        return strategy.cleanResult(rawCode, "SOLUTION");
       });
 
       var fTest = scope.submit(() -> {
@@ -130,9 +133,12 @@ public class LocalLLMService implements LLMService {
   public LLMGenerationResultDTO assemble(String jsonSkeleton, String solutionCode, String testsCode) {
     var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
     var strategy = strategyFactory.get(Language.valueOf(skel.language()));
+
+    var cleanSolution = strategy.cleanResult(extractCode(solutionCode), "SOLUTION");
+
     return new LLMGenerationResultDTO(
       skel.title(), skel.description(), skel.difficulty(), skel.language(),
-      skel.functionSignature(), extractCode(solutionCode), skel.concepts(),
+      skel.functionSignature(), cleanSolution, skel.concepts(),
       strategy.parseTests(extractCode(testsCode))
     );
   }
@@ -153,16 +159,27 @@ public class LocalLLMService implements LLMService {
   }
 
   private Skeleton mapJsonToSkeleton(JsonNode j) {
-    var s = j.path("functionSignature").asText("void t()").replace(";", "").trim();
+    var s = j.path("functionSignature").asText("void t()")
+      .replace(";", "")
+      .replace("...", "/* votre code ici */")
+      .trim();
+
     var l = j.path("language").asText("JAVA");
     if ("JAVA".equalsIgnoreCase(l) && !s.contains("static")) s = "public static " + s;
     var c = new ArrayList<String>();
     j.path("concepts").forEach(n -> c.add(n.asText()));
-    return new Skeleton(j.path("title").asText("Ex"), j.path("description").asText(""), j.path("difficulty").asText("L1").toUpperCase(), l, s, c);
+
+    return new Skeleton(
+      j.path("title").asText("Ex"),
+      j.path("description").asText(""),
+      j.path("difficulty").asText("L1").toUpperCase(),
+      l.toUpperCase(),
+      s, c
+    );
   }
 
   private String extractCode(String t) {
-    var m = Pattern.compile("```(?:java|python|c|cpp)?(.*?)```", Pattern.DOTALL).matcher(t == null ? "" : t);
+    var m = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL).matcher(t == null ? "" : t);
     return m.find() ? m.group(1).trim() : (t == null ? "" : t).replace("```", "").trim();
   }
 
