@@ -34,6 +34,7 @@ public class ExerciseResource {
 
   private static final Logger logger = LoggerFactory.getLogger(ExerciseResource.class);
   private final ObjectMapper mapper = new ObjectMapper();
+  private static final Object SAVE_LOCK = new Object();
 
   @Inject
   private ExerciseRepository exerciseRepository;
@@ -83,7 +84,6 @@ public class ExerciseResource {
         var solBuf = new StringBuilder();
         var testBuf = new StringBuilder();
 
-        // 1. Streaming des étapes
         executeStep(output, "SKELETON", token ->
           llmService.stream(GenerationStep.SKELETON, dto.prompt(), dto.language(), token), jsonBuf);
 
@@ -93,44 +93,106 @@ public class ExerciseResource {
         executeStep(output, "TEST", token ->
           llmService.stream(GenerationStep.TESTS, jsonBuf.toString(), dto.language(), token), testBuf);
 
-        // 2. Assemblage du résultat final
         var finalResult = llmService.assemble(jsonBuf.toString(), solBuf.toString(), testBuf.toString());
-
-        // 3. Sauvegarde via 'self'
-        // On récupère directement le DTO, la transaction se ferme proprement avant de passer à la suite.
         var savedDto = self.saveExerciseWithTransaction(dto.teacherId(), finalResult);
 
-        // 4. Signal de fin au frontend
         writeToStream(output, "\n[STEP]DONE:" + savedDto.id() + "\n");
 
       } catch (Exception e) {
-        logger.error("Erreur critique Streaming", e);
-        try {
-          writeToStream(output, "\n[ERROR] " + e.getMessage() + "\n");
-        } catch (Exception ignored) {
-        }
+        handleStreamingError(output, e);
       }
     };
     return Response.ok(stream).build();
   }
 
-  @Transactional(value = Transactional.TxType.REQUIRES_NEW)
+  private boolean isClientDisconnect(Throwable e) {
+    var cause = e;
+    while (cause != null) {
+      var msg = cause.getMessage();
+      if (msg != null) {
+        msg = msg.toLowerCase();
+        if (msg.contains("broken pipe") ||
+          msg.contains("connection reset") ||
+          msg.contains("stream closed") ||
+          msg.contains("abort")) {
+          return true;
+        }
+      }
+      cause = cause.getCause();
+    }
+    return false;
+  }
+
+  private void handleStreamingError(OutputStream output, Exception e) {
+    if (isClientDisconnect(e)) {
+      logger.warn("🛑 Flux interrompu par l'utilisateur. Arrêt du traitement.");
+    } else {
+      logger.error("🔥 Erreur critique pendant le streaming", e);
+      try {
+        writeToStream(output, "\n[ERROR] " + e.getMessage() + "\n");
+      } catch (Exception ignored) {}
+    }
+  }
+
   public ExerciseResponseDTO saveExerciseWithTransaction(Long teacherId, LLMGenerationResultDTO result) {
     Objects.requireNonNull(teacherId);
+    Objects.requireNonNull(result);
+    synchronized (SAVE_LOCK) {
+      logger.info("[Thread {}] LOCK", Thread.currentThread().getName());
+      try {
+        return self.doTransactionalSave(teacherId, result);
+      } finally {
+        logger.info("[Thread {}] UNLOCK", Thread.currentThread().getName());
+      }
+    }
+  }
 
-    var creator = userRepository.findById(teacherId).orElseThrow(() -> new NotFoundException("Prof introuvable"));
+  @Transactional(value = Transactional.TxType.REQUIRES_NEW)
+  public ExerciseResponseDTO doTransactionalSave(Long teacherId, LLMGenerationResultDTO result) {
+    Objects.requireNonNull(teacherId);
+    Objects.requireNonNull(result);
+
+    var creator = userRepository.findById(teacherId)
+      .orElseThrow(() -> new NotFoundException("Prof introuvable"));
 
     Language lang;
     try {
       lang = Language.valueOf(result.language().toUpperCase());
     } catch (Exception e) {
+      logger.error("Langage invalide reçue du LLM: {}", result.language());
       lang = Language.JAVA;
     }
+
+    Difficulty diff;
+    try {
+      diff = Difficulty.valueOf(result.difficulty().toUpperCase().trim());
+    } catch (Exception e) {
+      logger.error("Difficulté invalide reçue du LLM: {}", result.difficulty());
+      diff = Difficulty.L1;
+    }
+
+    logger.info("""
+    ========== SAUVEGARDE EXERCICE ==========
+    Titre : {}
+    Description : {}
+    Difficulté : {}
+    Langage : {}
+    Signature : {}
+    Solution Code : {}
+    Prof ID : {}
+    =========================================""",
+      result.title(),
+      result.description(),
+      result.difficulty(),
+      result.language(),
+      result.functionSignature(),
+      result.solutionCode(),
+      teacherId);
 
     var newEx = new Exercise(
       result.title(),
       result.description(),
-      Difficulty.valueOf(result.difficulty()),
+      diff,
       lang,
       result.functionSignature(),
       result.solutionCode(),
@@ -140,7 +202,6 @@ public class ExerciseResource {
     saveConcepts(newEx, result.concepts());
     var saved = exerciseRepository.save(newEx);
     saveTestCases(saved, result.testCases());
-
     return ExerciseResponseDTO.fromEntity(saved);
   }
 
@@ -275,14 +336,22 @@ public class ExerciseResource {
 
   private void saveConcepts(Exercise ex, List<String> concepts) {
     ex.clearConcepts();
-    for (String n : concepts) {
+    for (var n : concepts) {
       if (n.isBlank()) continue;
-      ex.addConcept(conceptRepository.findByName(n).orElseGet(() -> conceptRepository.save(new Concept(n))));
+      var concept = conceptRepository.findByName(n)
+        .orElseGet(() -> {
+          try {
+            return conceptRepository.save(new Concept(n));
+          } catch (Exception e) {
+            return conceptRepository.findByName(n).orElseThrow();
+          }
+        });
+      ex.addConcept(concept);
     }
   }
 
   private void saveTestCases(Exercise ex, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
-    int i = 1;
+    var i = 1;
     for (var t : tests) testCaseRepository.save(new TestCase(t.junitCode(), i++, t.visible(), ex));
   }
 

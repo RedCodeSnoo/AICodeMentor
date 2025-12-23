@@ -27,6 +27,7 @@ function ExerciseList() {
     const [language, setLanguage] = useState<string>("JAVA");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [streamLog, setStreamLog] = useState("");
+    const [abortController, setAbortController] = useState<AbortController | null>(null);
     const logContainerRef = useRef<HTMLDivElement>(null);
 
     const { currentUser, logout, deleteCurrentAccount } = useUser();
@@ -63,6 +64,9 @@ function ExerciseList() {
         e.preventDefault();
         if (!prompt.trim()) return;
 
+        const controller = new AbortController();
+        setAbortController(controller);
+
         setIsSubmitting(true);
         setStreamLog("🚀 Initialisation du flux IA...\n");
 
@@ -70,6 +74,7 @@ function ExerciseList() {
             const response = await fetch('/api/exercises/generate/stream', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
                 body: JSON.stringify({
                     prompt: prompt,
                     teacherId: currentUser!.id,
@@ -106,9 +111,24 @@ function ExerciseList() {
             }
 
         } catch (err: any) {
-            console.error(err);
-            setStreamLog(prev => prev + `\n\n❌ ERREUR : ${err.message}`);
-            setTimeout(() => setIsSubmitting(false), 5000);
+            if (err.name === 'AbortError') {
+                console.log("Fetch annulé par l'utilisateur");
+            } else {
+                console.error(err);
+                setStreamLog(prev => prev + `\n\n❌ ERREUR : ${err.message}`);
+                setTimeout(() => setIsSubmitting(false), 5000);
+            }
+        } finally {
+            setAbortController(null);
+        }
+    };
+
+    const handleStopGeneration = () => {
+        if (abortController) {
+            abortController.abort(); // Coupe la requête Fetch
+            setAbortController(null);
+            setStreamLog(prev => prev + "\n\n🛑 Génération interrompue par l'utilisateur.");
+            setIsSubmitting(false); // Réactive le formulaire
         }
     };
 
@@ -154,7 +174,15 @@ function ExerciseList() {
 
                         {isSubmitting ? (
                             <div className="message is-dark">
-                                <div className="message-header"><p>Génération en cours...</p></div>
+                                <div className="message-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <p>Génération en cours...</p>
+                                    <button
+                                        className="button is-danger is-small is-rounded"
+                                        onClick={handleStopGeneration}>
+                                        Arrêter
+                                    </button>
+
+                                </div>
                                 <div className="message-body p-0">
                                     <div ref={logContainerRef} className="p-4" style={{
                                         backgroundColor: '#1e1e1e', color: '#00ff41',

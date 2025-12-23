@@ -218,27 +218,30 @@ export function ExerciseEditorPage() {
       }
   };
 
-  const handleVerify = async () => {
-    if (!exercise) return;
-    setVerifying(true);
-    setVerifyResult(null);
-    try {
-        const payload = {
-            solutionCode: exercise.solutionCode,
-            testCodes: exercise.testCases.map(tc => tc.junitCode)
-        };
-        const res = await fetch(`/api/exercises/${exercise.id}/verify`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload)
-        });
-        const result = await res.json();
-        setVerifyResult(result);
-    } catch (e: any) {
-        alert("Erreur technique: " + e.message);
-    }
-    finally { setVerifying(false); }
-  };
+    const handleVerify = async (): Promise<boolean> => {
+        if (!exercise) return false;
+        setVerifying(true);
+        setVerifyResult(null);
+        try {
+            const payload = {
+                solutionCode: exercise.solutionCode,
+                testCodes: exercise.testCases.map((tc) => tc.junitCode),
+            };
+            const res = await fetch(`/api/exercises/${exercise.id}/verify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const result: VerifyResult = await res.json();
+            setVerifyResult(result);
+            return result.success;
+        } catch (e: any) {
+            alert("Erreur technique lors de la vérification: " + e.message);
+            return false;
+        } finally {
+            setVerifying(false);
+        }
+    };
 
   const handleAddConcept = () => {
     if (!newConcept.trim() || !exercise) return;
@@ -255,6 +258,15 @@ export function ExerciseEditorPage() {
 
   const handleSave = async (publish: boolean) => {
     if (!exercise) return;
+
+    if (publish) {
+      const isOk = await handleVerify();
+      if (!isOk) {
+        alert("❌ Publication impossible : La solution doit passer tous les tests avant d'être publiée.");
+        return;
+      }
+    }
+
     const dto = {
       title: exercise.title,
       description: exercise.description,
@@ -266,13 +278,22 @@ export function ExerciseEditorPage() {
       concepts: exercise.concepts.map(c => c.name),
       testCases: exercise.testCases
     };
-    const res = await fetch(`/api/exercises/${exercise.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(dto)
-    });
-    if (res.ok) navigate('/');
-    else alert("Erreur lors de la sauvegarde");
+
+    try {
+        const res = await fetch(`/api/exercises/${exercise.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dto)
+        });
+        if (res.ok) {
+            navigate("/");
+        } else {
+            alert("Erreur lors de la sauvegarde sur le serveur.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Erreur de communication avec le serveur.");
+    }
   };
 
   const handleDelete = async () => {
