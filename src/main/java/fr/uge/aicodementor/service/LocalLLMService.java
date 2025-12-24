@@ -20,28 +20,47 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 @ApplicationScoped
-public class LocalLLMService implements LLMService {
+public class LocalLLMService implements
+  ExerciseGenerator,
+  ExerciseRefiner,
+  HintProvider,
+  LLMStreamer,
+  ExerciseAssembler {
 
   private static final Logger logger = LoggerFactory.getLogger(LocalLLMService.class);
   private final ObjectMapper mapper = new ObjectMapper();
 
-  @Inject
-  LlamaClient llmClient;
-  @Inject
-  LanguageStrategyFactory strategyFactory;
+  @Inject LlamaClient llmClient;
+  @Inject LanguageStrategyFactory strategyFactory;
 
   private static final String PROMPT_SKELETON = """
     You are a Coding Architect. Output valid JSON.
     Format: {"title":"...","description":"...","difficulty":"L1","language":"...","functionSignature":"...", "concepts": ["...", "..."]}
     Constraint: Title and Description in FRENCH.
     DIFFICULTY RULES: L1: Beginner, L2: Intermediate, L3: Advanced, M1: Expert.
-    CODE CONSTRAINTS:
-    1. functionSignature:
-       - JAVA: single STATIC method signature.
-       - PYTHON: def function signature.
-       - JAVASCRIPT: function signature.
-       - C: IF a struct is needed, write the 'typedef struct {...} Name;' block FOLLOWED by the function prototype.
-    2. NO class wrapper (except for Java implicitly).
+    
+    CODE CONSTRAINTS (functionSignature):
+    1. GENERAL RULE: If the exercise requires a custom data structure (e.g. Node), define it BEFORE the main function/class.
+    
+    2. LANGUAGE SPECIFICS:
+       - JAVA: 
+           * SYNTAX: VALID JAVA SYNTAX IS MANDATORY. You MUST use semicolons ';' at the end of fields and statements.
+           * COLLECTIONS RULE: ALWAYS use Interfaces (List, Set, Map) for parameters and return types. NEVER use concrete types (ArrayList, HashMap, HashSet).
+           * MUTABILITY RULE: If the object needs to change state (add/remove items, setters), USE 'public static class'.
+           * IMMUTABILITY RULE: USE 'public static record' ONLY for pure data carriers.
+           * SKELETON BODIES: Methods MUST have a body. Use '{}' for void, 'return 0/null/false;' for others. NO logic.
+           
+       - PYTHON: 
+           * Define 'class Name:'. Use 'pass' or 'return ...'.
+           
+       - C: 
+           * 'typedef struct {...} Name;' BEFORE function prototype.
+           
+       - JAVASCRIPT: 
+           * FUNCTIONAL: Use 'function name() {}'.
+           * OOP: Use 'class Name { ... }'.
+           * METHODS: MUST have an empty body '{}'. DO NOT use semicolons ';' after method signatures.
+           * BAD: 'push(val);' -> GOOD: 'push(val) {}'
     """;
 
   private static final String PROMPT_HINT_SYSTEM = """
@@ -61,14 +80,14 @@ public class LocalLLMService implements LLMService {
 
       var fSol = scope.submit(() -> {
         var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        var rawCode = extractCode(llmClient.generate(strategy.getSolutionPrompt(), usr, 2048, 0.4f));
-        return strategy.cleanResult(rawCode, "SOLUTION");
+        var rawCode = extractCode(llmClient.generate(strategy.solutionProvider().getSolutionPrompt(), usr, 2048, 0.4f));
+        return strategy.cleaner().cleanResult(rawCode, "SOLUTION");
       });
 
       var fTest = scope.submit(() -> {
         var name = extractMethodName(skel.functionSignature());
         var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        return strategy.parseTests(extractCode(llmClient.generate(strategy.getTestPrompt(name, 3), usr, 4096, 0.5f)));
+        return strategy.parser().parseTests(extractCode(llmClient.generate(strategy.testProvider().getTestPrompt(name, 3), usr, 4096, 0.5f)));
       });
 
       return new LLMGenerationResultDTO(
@@ -100,9 +119,10 @@ public class LocalLLMService implements LLMService {
     }
 
     var strategy = strategyFactory.get(context.language());
-    var promptInfo = strategy.getModificationPrompt(targetType, context, currentContent, instruction);
+    var promptInfo = strategy.modifier().getModificationPrompt(targetType, context, currentContent, instruction);
     var rawResult = llmClient.generate(promptInfo.system(), promptInfo.user(), 2048, 0.3f);
-    return strategy.cleanResult(rawResult, targetType);
+
+    return strategy.cleaner().cleanResult(extractCode(rawResult), targetType);
   }
 
   @Override
@@ -117,14 +137,14 @@ public class LocalLLMService implements LLMService {
       case SOLUTION -> {
         var skel = mapJsonToSkeleton(parseJsonSafe(input));
         var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        llmClient.stream(strategyFactory.get(language).getSolutionPrompt(), usr, onToken);
+        llmClient.stream(strategyFactory.get(language).solutionProvider().getSolutionPrompt(), usr, onToken);
       }
 
       case TESTS -> {
         var skel = mapJsonToSkeleton(parseJsonSafe(input));
         var name = extractMethodName(skel.functionSignature());
         var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        llmClient.stream(strategyFactory.get(language).getTestPrompt(name, 3), usr, onToken);
+        llmClient.stream(strategyFactory.get(language).testProvider().getTestPrompt(name, 3), usr, onToken);
       }
     }
   }
@@ -134,12 +154,12 @@ public class LocalLLMService implements LLMService {
     var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
     var strategy = strategyFactory.get(Language.valueOf(skel.language()));
 
-    var cleanSolution = strategy.cleanResult(extractCode(solutionCode), "SOLUTION");
+    var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
 
     return new LLMGenerationResultDTO(
       skel.title(), skel.description(), skel.difficulty(), skel.language(),
       skel.functionSignature(), cleanSolution, skel.concepts(),
-      strategy.parseTests(extractCode(testsCode))
+      strategy.parser().parseTests(extractCode(testsCode))
     );
   }
 
@@ -160,12 +180,15 @@ public class LocalLLMService implements LLMService {
 
   private Skeleton mapJsonToSkeleton(JsonNode j) {
     var s = j.path("functionSignature").asText("void t()")
-      .replace(";", "")
       .replace("...", "/* votre code ici */")
       .trim();
 
     var l = j.path("language").asText("JAVA");
-    if ("JAVA".equalsIgnoreCase(l) && !s.contains("static")) s = "public static " + s;
+
+    if ("JAVA".equalsIgnoreCase(l) && !s.contains("class ") && !s.contains("record ") && !s.contains("static")) {
+      s = "public static " + s;
+    }
+
     var c = new ArrayList<String>();
     j.path("concepts").forEach(n -> c.add(n.asText()));
 

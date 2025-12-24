@@ -1,0 +1,12 @@
+package fr.uge.aicodementor.service;
+
+import fr.uge.aicodementor.entity.Language;
+import java.util.List;
+
+public record ExerciseContext(
+  String description,
+  String signature,
+  String solutionCode,
+  List<String> existingTests,
+  Language language
+) {}

@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.entity.*;
 import fr.uge.aicodementor.repository.*;
-import fr.uge.aicodementor.service.GenerationStep;
-import fr.uge.aicodementor.service.LLMService;
-import fr.uge.aicodementor.service.TestExecutionService;
+import fr.uge.aicodementor.service.*;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -40,8 +38,18 @@ public class ExerciseResource {
   private ExerciseRepository exerciseRepository;
   @Inject
   private UserRepository userRepository;
+
   @Inject
-  private LLMService llmService;
+  private ExerciseGenerator exerciseGenerator;
+  @Inject
+  private LLMStreamer llmStreamer;
+  @Inject
+  private ExerciseAssembler exerciseAssembler;
+  @Inject
+  private ExerciseRefiner exerciseRefiner;
+  @Inject
+  private HintProvider hintProvider;
+
   @Inject
   private TestCaseRepository testCaseRepository;
   @Inject
@@ -51,7 +59,6 @@ public class ExerciseResource {
   @Inject
   private AnswerRepository answerRepository;
 
-  // Injection de soi-même pour que les appels @Transactional fonctionnent en interne
   @Inject
   private ExerciseResource self;
 
@@ -60,11 +67,8 @@ public class ExerciseResource {
   public Response createExercise(CreateExercisePromptDTO dto) {
     Objects.requireNonNull(dto);
     logger.info("Lancement génération One-Shot: {}", dto.prompt());
-    var result = llmService.generateExercise(dto.prompt(), dto.language());
-
-    // Appel via 'self' pour la transaction
+    var result = exerciseGenerator.generateExercise(dto.prompt(), dto.language());
     var savedDto = self.saveExerciseWithTransaction(dto.teacherId(), result);
-
     return Response.status(Response.Status.CREATED).entity(savedDto).build();
   }
 
@@ -85,15 +89,15 @@ public class ExerciseResource {
         var testBuf = new StringBuilder();
 
         executeStep(output, "SKELETON", token ->
-          llmService.stream(GenerationStep.SKELETON, dto.prompt(), dto.language(), token), jsonBuf);
+          llmStreamer.stream(GenerationStep.SKELETON, dto.prompt(), dto.language(), token), jsonBuf);
 
         executeStep(output, "SOLUTION", token ->
-          llmService.stream(GenerationStep.SOLUTION, jsonBuf.toString(), dto.language(), token), solBuf);
+          llmStreamer.stream(GenerationStep.SOLUTION, jsonBuf.toString(), dto.language(), token), solBuf);
 
         executeStep(output, "TEST", token ->
-          llmService.stream(GenerationStep.TESTS, jsonBuf.toString(), dto.language(), token), testBuf);
+          llmStreamer.stream(GenerationStep.TESTS, jsonBuf.toString(), dto.language(), token), testBuf);
 
-        var finalResult = llmService.assemble(jsonBuf.toString(), solBuf.toString(), testBuf.toString());
+        var finalResult = exerciseAssembler.assemble(jsonBuf.toString(), solBuf.toString(), testBuf.toString());
         var savedDto = self.saveExerciseWithTransaction(dto.teacherId(), finalResult);
 
         writeToStream(output, "\n[STEP]DONE:" + savedDto.id() + "\n");
@@ -224,7 +228,7 @@ public class ExerciseResource {
     Objects.requireNonNull(id);
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
     var existingTests = ex.getTestCases().stream().map(TestCase::getJunitCode).toList();
-    var context = new LLMService.ExerciseContext(
+    var context = new ExerciseContext(
       ex.getDescription(), ex.getFunctionSignature(), ex.getSolutionCode(), existingTests, ex.getLanguage()
     );
 
@@ -236,7 +240,7 @@ public class ExerciseResource {
         contentToRefine = resolveCurrentContent(ex, dto.targetType());
       }
     }
-    var result = llmService.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
+    var result = exerciseRefiner.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
     var jsonRes = mapper.createObjectNode();
     jsonRes.put("result", result);
     return Response.ok(jsonRes).build();
@@ -249,7 +253,7 @@ public class ExerciseResource {
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
     var cached = findCachedHint(id, request.userId(), request.testCaseId());
     if (cached != null) return cached;
-    var hint = llmService.generateHint(ex.getDescription(), ex.getSolutionCode(), request.studentCode(), request.failingTestCode(), request.errorMessage());
+    var hint = hintProvider.generateHint(ex.getDescription(), ex.getSolutionCode(), request.studentCode(), request.failingTestCode(), request.errorMessage());
     saveHintIfPossible(id, request.userId(), request.testCaseId(), hint);
     return hint;
   }
@@ -298,7 +302,6 @@ public class ExerciseResource {
     saveTestCasesFromDto(ex, dto.testCases());
     return Response.ok(ExerciseResponseDTO.fromEntity(ex)).build();
   }
-
 
   private void executeStep(OutputStream os, String label, Consumer<Consumer<String>> call, StringBuilder buf) {
     writeToStream(os, "\n\n>>> GÉNÉRATION " + label + "...\n");

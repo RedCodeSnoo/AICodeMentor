@@ -165,7 +165,7 @@ public class JavaRunner implements LanguageRunner {
       List<RawResult> results = mapper.readValue(json, type);
       return mapResults(results, tests);
     } catch (Exception e) {
-      return new SubmissionResultDTO(false, "CRASH", "Crash inattendu.\nSortie:\n" + out, List.of());
+      return new SubmissionResultDTO(false, "CRASH", "Crash inattendu (Sortie vide ou corrompue).\nSortie brute:\n" + out, List.of());
     }
   }
 
@@ -224,6 +224,8 @@ public class JavaRunner implements LanguageRunner {
   private String getMainMethodCode() {
     return """
         public static void main(String[] args) {
+          // CORRECTION : On capture le vrai stdout tout de suite
+          java.io.PrintStream originalOut = System.out;
           try {
               Launcher launcher = LauncherFactory.create();
               LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
@@ -237,18 +239,25 @@ public class JavaRunner implements LanguageRunner {
                           boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
                           String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");
                           if(msg == null) msg = "Erreur null";
+                          
+                          // Nettoyage du message JSON pour éviter de casser la structure
+                          String safeMsg = msg.replace("\\"", "\\\\\\"").replace("\\n", " ");
+                          
                           jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}",
-                              name, passed, msg.replace("\\"", "\\\\\\"").replace("\\n", " ")));
+                              name, passed, safeMsg));
                       }
                   }
               });
               launcher.execute(request);
-              System.out.println("###RESULT_START###");
-              System.out.println("[");
-              System.out.println(String.join(",", jsonResults));
-              System.out.println("]");
-              System.out.println("###RESULT_END###");
+              
+              // UTILISATION DU VRAI STDOUT (originalOut) POUR LE RAPPORT
+              originalOut.println("###RESULT_START###");
+              originalOut.println("[");
+              originalOut.println(String.join(",", jsonResults));
+              originalOut.println("]");
+              originalOut.println("###RESULT_END###");
           } catch (Exception e) {
+              e.printStackTrace(originalOut);
               System.exit(1);
           }
         }

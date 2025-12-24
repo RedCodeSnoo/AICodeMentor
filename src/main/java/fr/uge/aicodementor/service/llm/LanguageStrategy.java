@@ -1,9 +1,9 @@
 package fr.uge.aicodementor.service.llm;
 
-public interface LanguageStrategy extends
-  SolutionPromptProvider,
-  TestPromptProvider,
-  TestParser,
-  ModificationPromptProvider,
-  CodeCleaner {
-}
+public record LanguageStrategy(
+  SolutionPromptProvider solutionProvider,
+  TestPromptProvider testProvider,
+  TestParser parser,
+  ModificationPromptProvider modifier,
+  CodeCleaner cleaner
+) {}

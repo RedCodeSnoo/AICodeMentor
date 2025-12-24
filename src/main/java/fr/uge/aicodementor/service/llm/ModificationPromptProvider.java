@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.service.llm;
 
-import fr.uge.aicodementor.service.LLMService.ExerciseContext;
+import fr.uge.aicodementor.service.ExerciseContext;
 
 @FunctionalInterface
 public interface ModificationPromptProvider {

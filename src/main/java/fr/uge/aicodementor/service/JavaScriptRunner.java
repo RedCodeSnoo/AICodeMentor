@@ -70,7 +70,6 @@ public class JavaScriptRunner implements LanguageRunner {
 
     String output = Files.readString(logFile.toPath(), StandardCharsets.UTF_8);
 
-    // Si le script a planté avant même d'afficher les résultats (ex: erreur de syntaxe dans le code étudiant)
     if (!output.contains("###RESULT_START###")) {
       return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Erreur d'exécution JS :\n" + cleanJsError(output), List.of());
     }
@@ -103,10 +102,15 @@ public class JavaScriptRunner implements LanguageRunner {
     sb.append("  }\n");
     sb.append("}\n\n");
 
-    // Exécution dynamique des tests qui ont été définis (test1, test2...)
-    for (int i = 1; i <= tests.size(); i++) {
-      String testName = "test" + i;
-      sb.append("if (typeof ").append(testName).append(" === 'function') runTest('").append(testName).append("', ").append(testName).append(");\n");
+    for (TestCase test : tests) {
+      String testName = extractTestMethodName(test.getJunitCode());
+      if (!"unknown".equals(testName)) {
+        sb.append("if (typeof ").append(testName).append(" === 'function') {\n");
+        sb.append("    runTest('").append(testName).append("', ").append(testName).append(");\n");
+        sb.append("} else {\n");
+        sb.append("    results.push({ name: '").append(testName).append("', passed: false, msg: 'Fonction introuvable (Erreur nommage)' });\n");
+        sb.append("}\n");
+      }
     }
 
     sb.append("console.log('###RESULT_START###');\n");
@@ -155,12 +159,11 @@ public class JavaScriptRunner implements LanguageRunner {
 
   private String extractTestMethodName(String jsCode) {
     if (jsCode == null) return "unknown";
-    var matcher = Pattern.compile("function\\s+(test\\d+)").matcher(jsCode);
+    var matcher = Pattern.compile("function\\s+([a-zA-Z0-9_]+)\\s*\\(").matcher(jsCode);
     return matcher.find() ? matcher.group(1) : "unknown";
   }
 
   private String cleanJsError(String output) {
-    // On nettoie les stacktraces Node.js pour ne garder que l'erreur utile
     return output.lines()
       .filter(l -> !l.contains("at ") && !l.contains("Module.") && !l.contains("node:"))
       .collect(Collectors.joining("\n")).trim();
@@ -175,6 +178,5 @@ public class JavaScriptRunner implements LanguageRunner {
     }
   }
 
-  // DTO interne pour le parsing JSON
   private record RawResult(String name, boolean passed, String msg) {}
 }

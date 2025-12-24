@@ -73,7 +73,7 @@ public class CRunner implements LanguageRunner {
   }
 
   private SubmissionResultDTO compile(Path dir, Path source, Path exe) throws IOException, InterruptedException {
-    ProcessBuilder pb = new ProcessBuilder("gcc", source.toString(), "-o", exe.toString(), "-lm", "-std=c11");
+    ProcessBuilder pb = new ProcessBuilder("gcc", source.toString(), "-o", exe.toString(), "-lm", "-std=c11", "-w");
     pb.directory(dir.toFile());
     File errorLog = dir.resolve("compile_error.log").toFile();
     pb.redirectErrorStream(true);
@@ -98,7 +98,9 @@ public class CRunner implements LanguageRunner {
     sb.append("#include <stdlib.h>\n");
     sb.append("#include <string.h>\n");
     sb.append("#include <math.h>\n");
-    sb.append("#include <stdbool.h>\n\n");
+    sb.append("#include <stdbool.h>\n");
+    sb.append("#include <ctype.h>\n");
+    sb.append("#include <limits.h>\n\n");
 
     // --- 2. Mini-Framework de Test ---
     sb.append("""
@@ -110,34 +112,13 @@ public class CRunner implements LanguageRunner {
           current_passed = 0;
           snprintf(current_msg, 512, "Assertion failed: %s", expr);
       }
+      
+      // ... (Fonctions check_int, check_double, etc. identiques à avant) ...
+      void check_int(long long actual, long long expected) { if (actual != expected) { current_passed = 0; snprintf(current_msg, 512, "Attendu: %lld, Reçu: %lld", expected, actual); } }
+      void check_double(double actual, double expected) { if (fabs(actual - expected) > 0.0001) { current_passed = 0; snprintf(current_msg, 512, "Attendu: %f, Reçu: %f", expected, actual); } }
+      void check_str(const char* actual, const char* expected) { if (strcmp(actual, expected) != 0) { current_passed = 0; snprintf(current_msg, 512, "Attendu: \\"%s\\", Reçu: \\"%s\\"", expected, actual); } }
+      void check_char(char actual, char expected) { if (actual != expected) { current_passed = 0; snprintf(current_msg, 512, "Attendu: '%c', Reçu: '%c'", expected, actual); } }
 
-      // Fonctions de comparaison typées
-      void check_int(long long actual, long long expected) {
-          if (actual != expected) {
-              current_passed = 0;
-              snprintf(current_msg, 512, "Attendu: %lld, Reçu: %lld", expected, actual);
-          }
-      }
-      void check_double(double actual, double expected) {
-          if (fabs(actual - expected) > 0.0001) {
-              current_passed = 0;
-              snprintf(current_msg, 512, "Attendu: %f, Reçu: %f", expected, actual);
-          }
-      }
-      void check_str(const char* actual, const char* expected) {
-          if (strcmp(actual, expected) != 0) {
-              current_passed = 0;
-              snprintf(current_msg, 512, "Attendu: \\"%s\\", Reçu: \\"%s\\"", expected, actual);
-          }
-      }
-      void check_char(char actual, char expected) {
-          if (actual != expected) {
-              current_passed = 0;
-              snprintf(current_msg, 512, "Attendu: '%c', Reçu: '%c'", expected, actual);
-          }
-      }
-
-      // Macro _Generic pour le polymorphisme
       #define assert_eq(act, ...) do { \\
             _Generic((act), \\
                 int: check_int, \\
@@ -155,18 +136,14 @@ public class CRunner implements LanguageRunner {
 
       #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
     
-      // Utils JSON
       void print_escaped(const char* s) {
           if (!s) return;
           while (*s) {
-              switch (*s) {
-                  case '"':  printf("\\\\\\\""); break;
-                  case '\\\\': printf("\\\\\\\\"); break;
-                  case '\\n': printf(" "); break;
-                  default:
-                      if ((unsigned char)*s < 32) printf("?");
-                      else putchar(*s);
-              }
+              if (*s == '"') printf("\\\\\\\"");
+              else if (*s == '\\\\') printf("\\\\\\\\");
+              else if (*s == '\\n') printf(" ");
+              else if ((unsigned char)*s < 32) printf("?");
+              else putchar(*s);
               s++;
           }
       }
@@ -186,19 +163,27 @@ public class CRunner implements LanguageRunner {
     sb.append("\nint main() {\n");
     sb.append("  printf(\"###RESULT_START###\\n[\");\n");
 
-    for (int i = 0; i < tests.size(); i++) {
-      String funcName = "test" + (i + 1);
+    boolean first = true;
+    for (TestCase test : tests) {
+      String realFuncName = extractTestMethodName(test.getJunitCode());
+
+      if ("unknown".equals(realFuncName)) {
+        continue;
+      }
+
+      if (!first) sb.append("  printf(\",\");\n");
+      first = false;
+
       sb.append(String.format("""
           {
              current_passed = 1;
              strcpy(current_msg, "OK");
-             %s();
-             if (%d > 0) printf(",");
+             %s(); 
              printf("{\\"name\\":\\"%s\\", \\"passed\\":%%s, \\"msg\\":\\"", current_passed ? "true" : "false");
              print_escaped(current_msg);
              printf("\\"}");
           }
-        """, funcName, i, funcName));
+        """, realFuncName, realFuncName));
     }
 
     sb.append("\n  printf(\"]\\n###RESULT_END###\\n\");\n");
@@ -208,6 +193,7 @@ public class CRunner implements LanguageRunner {
     return sb.toString();
   }
 
+  // ... (parseOutput et mapResults restent identiques) ...
   private SubmissionResultDTO parseOutput(String out, List<TestCase> tests) {
     String jsonDebug = "";
     try {
@@ -216,17 +202,12 @@ public class CRunner implements LanguageRunner {
       if (start == -1 || end == -1) {
         return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Sortie corrompue (Segmentation Fault ?) :\n" + out, List.of());
       }
-
       jsonDebug = out.substring(start + 18, end).trim();
       var type = mapper.getTypeFactory().constructCollectionType(List.class, RawResult.class);
       List<RawResult> results = mapper.readValue(jsonDebug, type);
-
       return mapResults(results, tests);
-
     } catch (Exception e) {
-      String errorMsg = "Erreur lecture résultats C: " + e.getMessage();
-      if (!jsonDebug.isEmpty()) errorMsg += "\nJSON reçu: " + jsonDebug;
-      return new SubmissionResultDTO(false, "PARSE_ERROR", errorMsg, List.of());
+      return new SubmissionResultDTO(false, "PARSE_ERROR", "Erreur lecture résultats C: " + e.getMessage(), List.of());
     }
   }
 
@@ -237,20 +218,18 @@ public class CRunner implements LanguageRunner {
         t -> t,
         (existing, replacement) -> existing
       ));
-
     List<TestResultDTO> dtos = rawResults.stream().map(r -> {
       TestCase tc = testMap.get(r.name());
       String code = (tc != null && tc.isVisible()) ? tc.getJunitCode() : null;
       Long id = (tc != null) ? tc.getId() : null;
       return new TestResultDTO(id, r.name(), r.passed(), r.msg(), null, code);
     }).toList();
-
     boolean success = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
     return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", success ? "Bravo !" : "Echec.", dtos);
   }
 
   private String extractTestMethodName(String code) {
-    var m = Pattern.compile("void\\s+(test\\d+)").matcher(code);
+    var m = Pattern.compile("void\\s+([a-zA-Z0-9_]+)\\s*\\(").matcher(code);
     return m.find() ? m.group(1) : "unknown";
   }
 

@@ -21,7 +21,7 @@ interface ExerciseData {
   title: string;
   description: string;
   difficulty: string;
-  language: string; // Déjà présent
+  language: string;
   functionSignature: string;
   solutionCode: string;
   published: boolean;
@@ -41,7 +41,19 @@ interface VerifyResult {
     results: TestResult[];
 }
 
-// [NEW] Composant Barre de Raffinement Globale
+const getDefaultTestCode = (language: string) => {
+  switch (language) {
+    case 'PYTHON':
+      return 'def test_new():\n    assert_eq(1, 1)';
+    case 'JAVASCRIPT':
+      return 'function testNew() {\n    assert.deepStrictEqual(1, 1);\n}';
+    case 'C':
+      return 'void test_new() {\n    assert_eq(1, 1);\n}';
+    default: // JAVA par défaut
+      return '@Test\nvoid testNew() {\n    assertEquals(1, 1);\n}';
+  }
+};
+
 const GlobalRefineBar = ({
     onRefine,
     loading,
@@ -399,7 +411,6 @@ export function ExerciseEditorPage() {
             <div style={{border: '1px solid #dbdbdb'}}>
                 <Editor
                     height="200px"
-                    // [MODIF] Langage dynamique
                     language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={exercise.functionSignature}
@@ -428,14 +439,12 @@ export function ExerciseEditorPage() {
                                 <button className="delete" onClick={() => setVerifyResult(null)}></button>
                               </div>
                               <div className="message-body p-2">
-                                 {/* C'est ICI que ça manquait : Affichage de l'erreur globale (Syntaxe/Compil) */}
                                  {!verifyResult.success && verifyResult.feedback && (
                                     <div className="notification is-danger is-light mb-2" style={{ whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '0.8em' }}>
                                         {verifyResult.feedback}
                                     </div>
                                  )}
 
-                                 {/* Affichage des erreurs unitaires s'il y en a */}
                                  {!verifyResult.success && verifyResult.results.length > 0 && (
                                     <div>
                                         {verifyResult.results.map((res, i) => !res.passed && (
@@ -452,7 +461,6 @@ export function ExerciseEditorPage() {
             <div style={{border: '1px solid #dbdbdb'}}>
                 <Editor
                     height="200px"
-                    // [MODIF] Langage dynamique
                     language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={exercise.solutionCode}
@@ -487,7 +495,6 @@ export function ExerciseEditorPage() {
              <div style={{border: '1px solid #eee'}}>
                  <Editor
                     height="100px"
-                    // [MODIF] Langage dynamique
                     language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={tc.junitCode}
@@ -506,8 +513,9 @@ export function ExerciseEditorPage() {
             ...exercise,
             testCases: [...exercise.testCases, {
                 id: -Date.now(),
-                junitCode: exercise.language === 'PYTHON' ? "def test_new(self):\n    self.assertEqual(1, 1)" : "@Test\nvoid testNew() {\n  // Code manuel\n}",
-                visible: false
+                junitCode: getDefaultTestCode(exercise.language),
+                visible: true,
+                orderIndex: exercise.testCases.length + 1
             }]
           });
         }}>+ Ajouter manuellement un test</button>

@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.service.llm;
 
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
-import fr.uge.aicodementor.service.LLMService.ExerciseContext;
+import fr.uge.aicodementor.service.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -10,102 +10,136 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @ApplicationScoped
-public class PythonLanguageStrategy implements LanguageStrategy {
+public class PythonLanguageStrategy implements
+  SolutionPromptProvider,
+  TestPromptProvider,
+  TestParser,
+  ModificationPromptProvider,
+  CodeCleaner {
+
+  private static final String PY_CONTEXT = """
+    CONTEXT - EXECUTION ENVIRONMENT:
+    Python 3.10+.
+    Standard libraries are available.
+    
+    MANDATORY RULES:
+    1. SYNTAX: Pythonic code (snake_case).
+    2. TESTS: Write standalone test functions named 'test_...'. 
+       - DO NOT use a 'class'.
+       - USE 'assert_eq(actual, expected)' for assertions.
+    """;
 
   @Override
   public String getSolutionPrompt() {
-    return """
-            \nWrite Python 3 implementation. Markdown python.
-            OUTPUT ONLY THE FUNCTION(S). NO CLASSES (unless required by algos).
-            Use standard types (List, Dict, Set) from typing if signatures provided hints.
-            Do not include 'if __name__ == "__main__":'.
-            """;
+    return PY_CONTEXT + """
+      \nTask: Write Python solution.
+      CRITICAL:
+      1. If the signature defines a helper class (e.g. 'class Node:'), YOU MUST INCLUDE IT FIRST.
+      2. Then write the solution function.
+      3. OUTPUT FULL CODE (Helper + Function). NO TESTS.
+      """;
   }
 
   @Override
   public String getTestPrompt(String functionName, int count) {
-    return """
-            \nRole: QA Engineer.
-            Task: Write a standard Python 'unittest' class testing method '%s' with EXACTLY %d distinct methods.
-            OUTPUT ONLY THE CLASS inheriting 'unittest.TestCase'.
-            """.formatted(functionName, count);
+    return PY_CONTEXT + """
+      \nRole: QA Engineer.
+      Task: Write EXACTLY %d standalone test functions.
+      
+      CRITICAL RULES:
+      1. ANALYZE THE CODE STRUCTURE FIRST:
+         - IF CLASS (OOP): You MUST instantiate it first.
+           Example:
+           def test_1():
+               obj = MyClass()
+               obj.method()
+               assert_eq(obj.val, 1)
+         - IF GLOBAL FUNCTION: Call it directly.
+      2. API STRICTNESS:
+         - NO '.size()' method on lists/strings -> Use 'len(x)'.
+         - NO '.push()' on lists -> Use '.append()'.
+         - CHECK return types. If void, do not assert the result.
+      3. Format:
+      def test_1():
+          # Setup
+          # Action
+          assert_eq(actual, expected)
+      """.formatted(count);
   }
 
   @Override
   public ModificationPrompt getModificationPrompt(String type, ExerciseContext ctx, String content, String inst) {
     return switch (type) {
       case "SIGNATURE" -> new ModificationPrompt(
-        "Role: Python Architect. Task: Modify the function signature (def ...). CONSTRAINT: The new signature MUST remain compatible with the provided Solution Body. Output ONLY the Python signature.",
-        "Current Sig:\n%s\nReference Solution:\n%s\nInstruction:\n%s".formatted(content, ctx.solutionCode(), inst)
+        "Role: Python Architect. Task: Modify signature. If helper class needed, DEFINE IT. Output: Class + Def.",
+        "Current: %s\nCode: %s\nGoal: %s".formatted(content, ctx.solutionCode(), inst)
       );
 
       case "SOLUTION" -> {
         var tests = String.join("\n# ---\n", ctx.existingTests());
         var usr = """
-                    Signature (DO NOT CHANGE):
-                    %s
-
-                    Existing Tests (MUST PASS):
-                    %s
-
-                    Current Code:
-                    %s
-
-                    Instruction:
-                    %s
-                    """.formatted(ctx.signature(), tests, content, inst);
-
-        yield new ModificationPrompt(
-          "\nRole: Senior Python Developer. Task: Modify code based on instruction. Constraint: FULL CODE ONLY. NO CLASS WRAPPER.",
-          usr
-        );
+          Signature (includes Helpers):
+          %s
+          
+          Existing Tests:
+          %s
+          
+          Current Code:
+          %s
+          
+          Instruction:
+          %s
+          """.formatted(ctx.signature(), tests, content, inst);
+        yield new ModificationPrompt(PY_CONTEXT + "\nTask: Update code. OUTPUT FULL CODE (Helpers + Function). NO TESTS.", usr);
       }
 
       case "TEST" -> new ModificationPrompt(
-        "\nRole: QA Engineer. Task: Modify the provided Python unittest method. RULES: 1. Test the Reference Solution provided. 2. Output ONLY the test method (def test_...(self):). 3. Use self.assertEqual/assertTrue.",
+        PY_CONTEXT + "\nRole: QA Engineer. Task: Modify test. Rules: def test_...():, no self, use assert_eq.",
         formatTestUserPrompt(content, ctx.solutionCode(), ctx.existingTests(), inst)
       );
 
       case "ADD_TEST" -> {
         var name = extractMethodName(ctx.signature());
-        var sys = """
-                    \nRole: QA Engineer.
-                    Task: Write EXACTLY ONE new Python unittest method for function '%s' based on the user instruction.
-                    CRITICAL RULES:
-                    1. Test the Reference Solution provided below.
-                    2. CHECK 'Existing Tests' and DO NOT generate a duplicate test case.
-                    3. Output ONLY the test method (def test_name(self): ...).
-                    4. Use 'self.assertEqual(expected, actual)'.
-                    5. DO NOT wrap in a class.
-                    """.formatted(name);
-        var usr = "Reference Solution:\n%s\n\nExisting Tests (Avoid Duplicates):\n%s\n\nInstruction:\n%s".formatted(
-          ctx.solutionCode(), String.join("\n---\n", ctx.existingTests()), inst);
+        var sys = PY_CONTEXT + """
+          \nRole: QA Engineer.
+          Task: Write EXACTLY ONE new Python test function.
+          Format: def test_new(): assert_eq(..., ...)
+          """.formatted(name);
+        var usr = "Reference Solution:\n%s\n\nExisting Tests:\n%s\n\nInstruction:\n%s".formatted(
+          ctx.solutionCode(), String.join("\n#---\n", ctx.existingTests()), inst);
         yield new ModificationPrompt(sys, usr);
       }
 
-      default -> throw new IllegalArgumentException("Type de modification non supporté en Python : " + type);
+      default -> throw new IllegalArgumentException("Type non géré en Python : " + type);
     };
   }
 
   @Override
   public String cleanResult(String code, String type) {
     if (code == null) return "";
-    return code.replaceAll("```python", "").replaceAll("```", "").trim();
+    String cleaned = code.replaceAll("```(?:python|py)?", "").replace("```", "").strip();
+
+    if ("SOLUTION".equals(type)) {
+      if (cleaned.contains("if __name__")) {
+        cleaned = cleaned.substring(0, cleaned.indexOf("if __name__"));
+      }
+      if (cleaned.contains("def test_")) {
+        cleaned = cleaned.substring(0, cleaned.indexOf("def test_"));
+      }
+    }
+    return cleaned.trim();
   }
 
   @Override
-  public List<TestCaseDTO> parseTests(String code) {
+  public List<TestCaseDTO> parseTests(String rawCode) {
     var tests = new ArrayList<TestCaseDTO>();
-    if (code.contains("if __name__")) {
-      code = code.substring(0, code.indexOf("if __name__"));
-    }
-    var parts = code.split("def\\s+test_");
+    var parts = rawCode.split("def\\s+test_");
     for (int i = 1; i < parts.length; i++) {
-      var methodBody = "def test_" + parts[i];
-      tests.add(new TestCaseDTO(methodBody.stripTrailing(), true));
+      String body = "def test_" + parts[i].stripTrailing();
+      tests.add(new TestCaseDTO(body, true));
     }
-    if (tests.isEmpty() && !code.isBlank()) {
-      tests.add(new TestCaseDTO(code, true));
+    if (tests.isEmpty() && !rawCode.isBlank()) {
+      tests.add(new TestCaseDTO(rawCode.trim(), true));
     }
     return tests;
   }
@@ -113,8 +147,8 @@ public class PythonLanguageStrategy implements LanguageStrategy {
   private String formatTestUserPrompt(String target, String sol, List<String> others, String inst) {
     var otherStr = others.stream()
       .filter(t -> !t.equals(target))
-      .collect(Collectors.joining("\n---\n"));
-    return "Reference Solution:\n%s\n\nOther Existing Tests (DO NOT COPY):\n%s\n\nTest to Modify:\n%s\n\nInstruction:\n%s".formatted(sol, otherStr, target, inst);
+      .collect(Collectors.joining("\n# ---\n"));
+    return "Ref:\n%s\n\nOthers:\n%s\n\nTarget:\n%s\n\nInst:\n%s".formatted(sol, otherStr, target, inst);
   }
 
   private String extractMethodName(String s) {

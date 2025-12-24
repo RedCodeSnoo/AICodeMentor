@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.service.llm;
 
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
-import fr.uge.aicodementor.service.LLMService.ExerciseContext;
+import fr.uge.aicodementor.service.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -10,22 +10,28 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @ApplicationScoped
-public class CLanguageStrategy implements LanguageStrategy {
+public class CLanguageStrategy implements
+  SolutionPromptProvider,
+  TestPromptProvider,
+  TestParser,
+  ModificationPromptProvider,
+  CodeCleaner {
 
   private static final String C_CONTEXT = """
     CONTEXT - EXECUTION ENVIRONMENT:
     GCC Compiler (Linux/Standard C11).
-    Standard libraries (<stdio.h>, <stdlib.h>, <string.h>, <math.h>, <stdbool.h>) are implicitly included.
+    Standard libraries (<stdio.h>, <stdlib.h>, <string.h>, <math.h>, <stdbool.h>, <ctype.h>) are implicitly included.
     
     MANDATORY RULES:
     1. SYNTAX: Standard C99 or C11.
     2. DATA STRUCTURES: 
        - ALWAYS use 'typedef' for structs.
        - CRITICAL: The Solution Code MUST contain the struct definition (typedef struct ...) at the very top.
-       - Check struct field names (e.g. 'data' vs 'value'). USE THE EXACT NAME.
+       - CHECK STRUCT FIELDS: Use the EXACT names from the solution (e.g. 'data' vs 'value', 'next' vs 'link').
     3. ASSERTIONS:
-       - Use 'assert_eq(actual, expected)' ONLY for primitives.
+       - Use 'assert_eq(actual, expected)' (Polymorphic macro).
        - FOR STRUCTS: Compare fields individually. NEVER compare structs directly.
+       - FOR STRINGS: Use assert_eq(str1, str2).
     4. OUTPUT: RAW CODE ONLY. No Markdown. No 'main'.
     """;
 
@@ -53,8 +59,16 @@ public class CLanguageStrategy implements LanguageStrategy {
     return C_CONTEXT + """
       \nRole: QA Engineer.
       Task: Write EXACTLY %d C test functions (void) for function '%s'.
-      Format: void test1() { ... assert_eq(node->data, expected); }
-      WARNING: Scan the code to match struct field names exactly.
+      
+      CRITICAL RULES:
+      1. SCAN the solution code for Struct Field names (e.g. node->val or node->data). USE THE EXACT NAME.
+      2. If testing a Linked List/Struct, allocate memory if needed or use stack variables.
+      3. Format: 
+      void test1() { 
+          // Setup
+          // Call
+          assert_eq(actual, expected); 
+      }
       OUTPUT ONLY THE FUNCTIONS.
       """.formatted(count, functionName);
   }
@@ -63,7 +77,7 @@ public class CLanguageStrategy implements LanguageStrategy {
   public ModificationPrompt getModificationPrompt(String type, ExerciseContext ctx, String content, String inst) {
     return switch (type) {
       case "SIGNATURE" -> new ModificationPrompt(
-        "Role: C Architect. Task: Update function signature. RULE: The output MUST include the 'typedef struct' definition followed by the function prototype.",
+        "Role: C Architect. Task: Modify function signature. RULE: If a struct is used, the output MUST include the 'typedef struct' definition followed by the function prototype. CRITICAL: OUTPUT BOTH THE STRUCT AND THE PROTOTYPE.",
         "Current: %s\nCode: %s\nInstruction: %s".formatted(content, ctx.solutionCode(), inst)
       );
 
