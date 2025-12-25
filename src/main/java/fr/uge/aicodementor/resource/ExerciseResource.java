@@ -5,6 +5,7 @@ import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.entity.*;
 import fr.uge.aicodementor.repository.*;
 import fr.uge.aicodementor.service.*;
+import fr.uge.aicodementor.service.llm.LanguageStrategyFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -34,33 +35,20 @@ public class ExerciseResource {
   private final ObjectMapper mapper = new ObjectMapper();
   private static final Object SAVE_LOCK = new Object();
 
-  @Inject
-  private ExerciseRepository exerciseRepository;
-  @Inject
-  private UserRepository userRepository;
+  @Inject private ExerciseRepository exerciseRepository;
+  @Inject private UserRepository userRepository;
+  @Inject private ExerciseGenerator exerciseGenerator;
+  @Inject private LLMStreamer llmStreamer;
+  @Inject private ExerciseAssembler exerciseAssembler;
+  @Inject private ExerciseRefiner exerciseRefiner;
+  @Inject private HintProvider hintProvider;
+  @Inject private TestCaseRepository testCaseRepository;
+  @Inject private ConceptRepository conceptRepository;
+  @Inject private TestExecutionService testExecutionService;
+  @Inject private AnswerRepository answerRepository;
+  @Inject private LanguageStrategyFactory strategyFactory;
 
-  @Inject
-  private ExerciseGenerator exerciseGenerator;
-  @Inject
-  private LLMStreamer llmStreamer;
-  @Inject
-  private ExerciseAssembler exerciseAssembler;
-  @Inject
-  private ExerciseRefiner exerciseRefiner;
-  @Inject
-  private HintProvider hintProvider;
-
-  @Inject
-  private TestCaseRepository testCaseRepository;
-  @Inject
-  private ConceptRepository conceptRepository;
-  @Inject
-  private TestExecutionService testExecutionService;
-  @Inject
-  private AnswerRepository answerRepository;
-
-  @Inject
-  private ExerciseResource self;
+  @Inject private ExerciseResource self;
 
   @POST
   @Operation(summary = "Génère un exercice via LLM (One-shot)")
@@ -115,10 +103,7 @@ public class ExerciseResource {
       var msg = cause.getMessage();
       if (msg != null) {
         msg = msg.toLowerCase();
-        if (msg.contains("broken pipe") ||
-          msg.contains("connection reset") ||
-          msg.contains("stream closed") ||
-          msg.contains("abort")) {
+        if (msg.contains("broken pipe") || msg.contains("connection reset") || msg.contains("stream closed") || msg.contains("abort")) {
           return true;
         }
       }
@@ -178,29 +163,14 @@ public class ExerciseResource {
     logger.info("""
     ========== SAUVEGARDE EXERCICE ==========
     Titre : {}
-    Description : {}
     Difficulté : {}
     Langage : {}
-    Signature : {}
-    Solution Code : {}
-    Prof ID : {}
     =========================================""",
-      result.title(),
-      result.description(),
-      result.difficulty(),
-      result.language(),
-      result.functionSignature(),
-      result.solutionCode(),
-      teacherId);
+      result.title(), result.difficulty(), result.language());
 
     var newEx = new Exercise(
-      result.title(),
-      result.description(),
-      diff,
-      lang,
-      result.functionSignature(),
-      result.solutionCode(),
-      creator
+      result.title(), result.description(), diff, lang,
+      result.functionSignature(), result.solutionCode(), creator
     );
 
     saveConcepts(newEx, result.concepts());
@@ -227,22 +197,45 @@ public class ExerciseResource {
   public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO dto) {
     Objects.requireNonNull(id);
     var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
+
+    var solution = dto.contextSolution() != null ? dto.contextSolution() : ex.getSolutionCode();
+    var signature = dto.contextSignature() != null ? dto.contextSignature() : ex.getFunctionSignature();
+    var description = dto.contextDescription() != null ? dto.contextDescription() : ex.getDescription();
+
     var existingTests = ex.getTestCases().stream().map(TestCase::getJunitCode).toList();
-    var context = new ExerciseContext(
-      ex.getDescription(), ex.getFunctionSignature(), ex.getSolutionCode(), existingTests, ex.getLanguage()
-    );
+
+    var context = new ExerciseContext(description, signature, solution, existingTests, ex.getLanguage());
 
     var contentToRefine = dto.currentContent();
-    if (contentToRefine == null || contentToRefine.isBlank()) {
+
+    if ("REGENERATE_TESTS".equals(dto.targetType())) {
+      contentToRefine = solution;
+    } else if (contentToRefine == null || contentToRefine.isBlank()) {
       if ("TEST".equals(dto.targetType()) && dto.targetId() != null) {
         contentToRefine = testCaseRepository.findById(dto.targetId()).map(TestCase::getJunitCode).orElse("");
       } else {
         contentToRefine = resolveCurrentContent(ex, dto.targetType());
       }
     }
+
     var result = exerciseRefiner.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
+
     var jsonRes = mapper.createObjectNode();
-    jsonRes.put("result", result);
+
+    if ("REGENERATE_TESTS".equals(dto.targetType())) {
+      var strategy = strategyFactory.get(ex.getLanguage());
+      var tests = strategy.parser().parseTests(result);
+      var testsArray = mapper.createArrayNode();
+      for(var t : tests) {
+        testsArray.add(t.junitCode());
+      }
+      jsonRes.set("tests", testsArray);
+      jsonRes.put("type", "TEST_LIST");
+    } else {
+      jsonRes.put("result", result);
+      jsonRes.put("type", "SINGLE_STRING");
+    }
+
     return Response.ok(jsonRes).build();
   }
 

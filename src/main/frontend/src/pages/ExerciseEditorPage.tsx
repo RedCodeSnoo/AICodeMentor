@@ -74,7 +74,8 @@ const GlobalRefineBar = ({
   }, [target, testCases, selectedTestId]);
 
   const handleGo = () => {
-      if (!input.trim()) return;
+      if (target !== 'REGENERATE_TESTS' && !input.trim()) return;
+
       const tId = (target === 'TEST' && selectedTestId) ? parseInt(selectedTestId) : undefined;
       onRefine(target, input, tId);
       setInput("");
@@ -96,6 +97,7 @@ const GlobalRefineBar = ({
                         <option value="SOLUTION">Modifier la Solution</option>
                         <option value="TEST">Modifier un Test existant</option>
                         <option value="ADD_TEST">✨ Créer un nouveau Test</option>
+                        <option value="REGENERATE_TESTS">♻️ Régénérer TOUS les tests</option>
                     </select>
                 </div>
             </div>
@@ -118,7 +120,7 @@ const GlobalRefineBar = ({
                 <input
                   className="input"
                   type="text"
-                  placeholder={target === 'ADD_TEST' ? "Ex: Ajoute un test qui vérifie les valeurs nulles..." : "Ex: Simplifie, corrige, rend plus difficile..."}
+                  placeholder={target === 'REGENERATE_TESTS' ? "Ex: (Optionnel) Rends les tests plus stricts..." : (target === 'ADD_TEST' ? "Ex: Ajoute un test qui vérifie les valeurs nulles..." : "Ex: Simplifie, corrige, rend plus difficile...")}
                   value={input}
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={e => { if(e.key === 'Enter') handleGo(); }}
@@ -130,7 +132,7 @@ const GlobalRefineBar = ({
                 <button
                   className={`button is-info ${loading ? 'is-loading' : ''}`}
                   onClick={handleGo}
-                  disabled={!input.trim() || loading}
+                  disabled={(target !== 'REGENERATE_TESTS' && !input.trim()) || loading}
                 >
                   <span className="icon"><i className="fas fa-magic"></i></span>
                   <span>Générer</span>
@@ -187,13 +189,31 @@ export function ExerciseEditorPage() {
         const res = await fetch(`/api/exercises/${exercise.id}/refine`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ targetType, targetId, instruction, currentContent })
+          body: JSON.stringify({
+              targetType,
+              targetId,
+              instruction,
+              currentContent,
+              contextSolution: exercise.solutionCode,
+              contextSignature: exercise.functionSignature,
+              contextDescription: exercise.description
+          })
         });
         const data = await res.json();
 
         if (res.ok) {
           setExercise(prev => {
               if (!prev) return null;
+
+              if (data.type === 'TEST_LIST') {
+                  const newTests: TestCase[] = (data.tests as string[]).map((code, idx) => ({
+                      id: -Date.now() - idx,
+                      junitCode: code,
+                      visible: true,
+                      orderIndex: idx + 1
+                  }));
+                  return { ...prev, testCases: newTests };
+              }
 
               if (targetType === 'TITLE') return {...prev, title: data.result};
               if (targetType === 'DESCRIPTION') return {...prev, description: data.result};

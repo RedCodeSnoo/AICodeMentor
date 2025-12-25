@@ -34,7 +34,7 @@ public class JavaScriptLanguageStrategy implements
       1. If signature uses a class (e.g. class Node {}), INCLUDE IT FIRST.
       2. If it is a function, just write the function.
       3. OUTPUT ONLY THE CODE (Classes + Functions).
-      4. DO NOT include 'Example usage', 'console.log', or 'console.assert' at the end.
+      4. DO NOT include 'Example usage' at the end.
       """;
   }
 
@@ -127,9 +127,8 @@ public class JavaScriptLanguageStrategy implements
     cleaned = cleaned.replaceAll("const\\s+assert\\s*=\\s*require\\(['\"]assert['\"]\\);?", "");
 
     if ("SOLUTION".equals(type)) {
-      if (cleaned.contains("// Example")) cleaned = cleaned.substring(0, cleaned.indexOf("// Example"));
-      if (cleaned.contains("console.log")) cleaned = cleaned.substring(0, cleaned.indexOf("console.log"));
-      if (cleaned.contains("console.assert")) cleaned = cleaned.substring(0, cleaned.indexOf("console.assert"));
+      if (cleaned.contains("// Example usage")) cleaned = cleaned.substring(0, cleaned.indexOf("// Example usage"));
+      if (cleaned.contains("// Usage")) cleaned = cleaned.substring(0, cleaned.indexOf("// Usage"));
     }
 
     if ("SIGNATURE".equals(type)) {

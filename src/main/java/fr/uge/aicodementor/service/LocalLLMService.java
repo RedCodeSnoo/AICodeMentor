@@ -30,14 +30,21 @@ public class LocalLLMService implements
   private static final Logger logger = LoggerFactory.getLogger(LocalLLMService.class);
   private final ObjectMapper mapper = new ObjectMapper();
 
+  private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL);
+
   @Inject LlamaClient llmClient;
   @Inject LanguageStrategyFactory strategyFactory;
 
   private static final String PROMPT_SKELETON = """
     You are a Coding Architect. Output valid JSON.
-    Format: {"title":"...","description":"...","difficulty":"L1","language":"...","functionSignature":"...", "concepts": ["...", "..."]}
+    Format: {"title":"...","description":"...","difficulty":"CALCULATED_LEVEL","language":"...","functionSignature":"...", "concepts": ["...", "..."]}
     Constraint: Title and Description in FRENCH.
-    DIFFICULTY RULES: L1: Beginner, L2: Intermediate, L3: Advanced, M1: Expert.
+    DIFFICULTY RULES:
+    - Analyze the algorithmic complexity.
+    - L1: Beginner (loops, if/else).
+    - L2: Intermediate (arrays, lists, basic objects).
+    - L3: Advanced (maps, sets, recursion, streams).
+    - M1: Expert (trees, graphs, dynamic programming).
     
     CODE CONSTRAINTS (functionSignature):
     1. GENERAL RULE: If the exercise requires a custom data structure (e.g. Node), define it BEFORE the main function/class.
@@ -118,6 +125,20 @@ public class LocalLLMService implements
         "Original:\n" + currentContent + "\nInstruction:\n" + instruction, 1024, 0.7f)).replace("```", "").trim();
     }
 
+    if ("REGENERATE_TESTS".equals(targetType)) {
+      var strategy = strategyFactory.get(context.language());
+      var methodName = extractMethodName(context.signature());
+      var prompt = strategy.testProvider().getTestPrompt(methodName, 3);
+
+      var userPrompt = "Signature:\n" + context.signature() +
+        "\nDescription:\n" + context.description() +
+        "\nReference Solution:\n" + currentContent +
+        "\nInstruction:\nRegenerate ALL tests to match this solution. " + instruction;
+
+      var rawResult = llmClient.generate(prompt, userPrompt, 4096, 0.5f);
+      return extractCode(rawResult);
+    }
+
     var strategy = strategyFactory.get(context.language());
     var promptInfo = strategy.modifier().getModificationPrompt(targetType, context, currentContent, instruction);
     var rawResult = llmClient.generate(promptInfo.system(), promptInfo.user(), 2048, 0.3f);
@@ -151,16 +172,23 @@ public class LocalLLMService implements
 
   @Override
   public LLMGenerationResultDTO assemble(String jsonSkeleton, String solutionCode, String testsCode) {
-    var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
-    var strategy = strategyFactory.get(Language.valueOf(skel.language()));
+    logger.info("Début assemblage exercice...");
+    try {
+      var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
+      var langStr = skel.language() != null ? skel.language().trim().toUpperCase() : "JAVA";
+      var strategy = strategyFactory.get(Language.valueOf(langStr));
 
-    var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
+      var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
 
-    return new LLMGenerationResultDTO(
-      skel.title(), skel.description(), skel.difficulty(), skel.language(),
-      skel.functionSignature(), cleanSolution, skel.concepts(),
-      strategy.parser().parseTests(extractCode(testsCode))
-    );
+      return new LLMGenerationResultDTO(
+        skel.title(), skel.description(), skel.difficulty(), skel.language(),
+        skel.functionSignature(), cleanSolution, skel.concepts(),
+        strategy.parser().parseTests(extractCode(testsCode))
+      );
+    } catch (Exception e) {
+      logger.error("Erreur critique lors de l'assemblage", e);
+      throw new RuntimeException("Erreur assemblage: " + e.getMessage(), e);
+    }
   }
 
   @Override
@@ -183,7 +211,7 @@ public class LocalLLMService implements
       .replace("...", "/* votre code ici */")
       .trim();
 
-    var l = j.path("language").asText("JAVA");
+    var l = j.path("language").asText("JAVA").trim();
 
     if ("JAVA".equalsIgnoreCase(l) && !s.contains("class ") && !s.contains("record ") && !s.contains("static")) {
       s = "public static " + s;
@@ -193,17 +221,21 @@ public class LocalLLMService implements
     j.path("concepts").forEach(n -> c.add(n.asText()));
 
     return new Skeleton(
-      j.path("title").asText("Ex"),
+      j.path("title").asText("Ex").trim(),
       j.path("description").asText(""),
-      j.path("difficulty").asText("L1").toUpperCase(),
+      j.path("difficulty").asText("L1").trim().toUpperCase(),
       l.toUpperCase(),
       s, c
     );
   }
 
   private String extractCode(String t) {
-    var m = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL).matcher(t == null ? "" : t);
-    return m.find() ? m.group(1).trim() : (t == null ? "" : t).replace("```", "").trim();
+    if (t == null) return "";
+    var m = CODE_BLOCK_PATTERN.matcher(t);
+    if (m.find()) {
+      return m.group(1).trim();
+    }
+    return t.replaceAll("```(?:java|python|javascript|js|c|cpp)?", "").replace("```", "").trim();
   }
 
   private static String extractMethodName(String s) {

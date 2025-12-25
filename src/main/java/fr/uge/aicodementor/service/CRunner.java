@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
@@ -16,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -35,202 +35,178 @@ public class CRunner implements LanguageRunner {
     Objects.requireNonNull(studentCode);
     if (tests.isEmpty()) return new SubmissionResultDTO(false, "ERROR", "Aucun test.", List.of());
 
-    logger.info("⚙️ Exécution C : {} tests", tests.size());
     Path tempDir = null;
     try {
       tempDir = Files.createTempDirectory("aicodementor_c_");
       return processExecution(tempDir, studentCode, tests);
-    } catch (Exception e) {
+    } catch (IOException | InterruptedException e) {
+      logger.error("Erreur exécution C", e);
       return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Erreur C: " + e.getMessage(), List.of());
     } finally {
       deleteDirectory(tempDir);
     }
   }
 
-  private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws Exception {
-    Path sourcePath = dir.resolve("solution.c");
-    Path exePath = dir.resolve("solution");
+  private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
+    var generated = generateFullSource(code, tests);
+    var sourcePath = dir.resolve("solution.c");
+    Files.writeString(sourcePath, generated.content(), StandardCharsets.UTF_8);
 
-    Files.writeString(sourcePath, generateFullSource(code, tests), StandardCharsets.UTF_8);
-
-    SubmissionResultDTO compileResult = compile(dir, sourcePath, exePath);
+    var compileResult = compile(dir, sourcePath, dir.resolve("solution"), generated.lineOffset(), code.lines().count());
     if (compileResult != null) return compileResult;
 
-    ProcessBuilder pb = new ProcessBuilder(exePath.toAbsolutePath().toString());
-    pb.directory(dir.toFile());
-    File logFile = dir.resolve("run.log").toFile();
-    pb.redirectErrorStream(true);
-    pb.redirectOutput(logFile);
-
-    Process process = pb.start();
-    if (!process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
-      process.destroyForcibly();
-      return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (boucle infinie ?).", List.of());
-    }
-
-    String output = Files.readString(logFile.toPath(), StandardCharsets.UTF_8);
-    return parseOutput(output, tests);
+    return runBinary(dir, tests);
   }
 
-  private SubmissionResultDTO compile(Path dir, Path source, Path exe) throws IOException, InterruptedException {
-    ProcessBuilder pb = new ProcessBuilder("gcc", source.toString(), "-o", exe.toString(), "-lm", "-std=c11", "-w");
+  private SubmissionResultDTO compile(Path dir, Path source, Path exe, int offset, long studentCodeLines) throws IOException, InterruptedException {
+    var pb = new ProcessBuilder("gcc", source.toString(), "-o", exe.toString(), "-lm", "-std=c11", "-fno-diagnostics-show-caret", "-fmax-errors=10");
     pb.directory(dir.toFile());
-    File errorLog = dir.resolve("compile_error.log").toFile();
+    var errorLog = dir.resolve("compile_error.log").toFile();
     pb.redirectErrorStream(true);
     pb.redirectOutput(errorLog);
 
-    Process p = pb.start();
+    var p = pb.start();
     p.waitFor(5, TimeUnit.SECONDS);
 
     if (p.exitValue() != 0) {
-      String errors = Files.readString(errorLog.toPath(), StandardCharsets.UTF_8);
-      errors = errors.replace(source.toString(), "solution.c");
-      return new SubmissionResultDTO(false, "COMPILATION_ERROR", "Erreur de compilation GCC :\n" + errors, List.of());
+      var errors = Files.readString(errorLog.toPath(), StandardCharsets.UTF_8);
+      return new SubmissionResultDTO(false, "COMPILATION_ERROR", cleanGccError(errors, offset, studentCodeLines), List.of());
     }
     return null;
   }
 
-  private String generateFullSource(String code, List<TestCase> tests) {
-    StringBuilder sb = new StringBuilder();
+  private SubmissionResultDTO runBinary(Path dir, List<TestCase> tests) throws IOException, InterruptedException {
+    var pb = new ProcessBuilder(dir.resolve("solution").toAbsolutePath().toString());
+    pb.directory(dir.toFile());
+    var log = dir.resolve("run.log").toFile();
+    pb.redirectOutput(log);
 
-    // --- 1. En-têtes ---
-    sb.append("#include <stdio.h>\n");
-    sb.append("#include <stdlib.h>\n");
-    sb.append("#include <string.h>\n");
-    sb.append("#include <math.h>\n");
-    sb.append("#include <stdbool.h>\n");
-    sb.append("#include <ctype.h>\n");
-    sb.append("#include <limits.h>\n\n");
-
-    // --- 2. Mini-Framework de Test ---
-    sb.append("""
-      // --- HARNESS DE TEST ---
-      int current_passed = 1;
-      char current_msg[512];
-
-      void my_assert_fail(const char* expr) {
-          current_passed = 0;
-          snprintf(current_msg, 512, "Assertion failed: %s", expr);
-      }
-      
-      // ... (Fonctions check_int, check_double, etc. identiques à avant) ...
-      void check_int(long long actual, long long expected) { if (actual != expected) { current_passed = 0; snprintf(current_msg, 512, "Attendu: %lld, Reçu: %lld", expected, actual); } }
-      void check_double(double actual, double expected) { if (fabs(actual - expected) > 0.0001) { current_passed = 0; snprintf(current_msg, 512, "Attendu: %f, Reçu: %f", expected, actual); } }
-      void check_str(const char* actual, const char* expected) { if (strcmp(actual, expected) != 0) { current_passed = 0; snprintf(current_msg, 512, "Attendu: \\"%s\\", Reçu: \\"%s\\"", expected, actual); } }
-      void check_char(char actual, char expected) { if (actual != expected) { current_passed = 0; snprintf(current_msg, 512, "Attendu: '%c', Reçu: '%c'", expected, actual); } }
-
-      #define assert_eq(act, ...) do { \\
-            _Generic((act), \\
-                int: check_int, \\
-                long: check_int, \\
-                long long: check_int, \\
-                double: check_double, \\
-                float: check_double, \\
-                char*: check_str, \\
-                const char*: check_str, \\
-                char: check_char, \\
-                default: check_int \\
-            )((long long)(act), (long long)(__VA_ARGS__)); \\
-            if (!current_passed) return; \\
-        } while(0)
-
-      #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
-    
-      void print_escaped(const char* s) {
-          if (!s) return;
-          while (*s) {
-              if (*s == '"') printf("\\\\\\\"");
-              else if (*s == '\\\\') printf("\\\\\\\\");
-              else if (*s == '\\n') printf(" ");
-              else if ((unsigned char)*s < 32) printf("?");
-              else putchar(*s);
-              s++;
-          }
-      }
-    """).append("\n");
-
-    // --- 3. Code Étudiant ---
-    sb.append("// --- STUDENT CODE ---\n");
-    sb.append(code).append("\n\n");
-
-    // --- 4. Tests ---
-    sb.append("// --- TESTS ---\n");
-    for (TestCase t : tests) {
-      sb.append(t.getJunitCode()).append("\n");
+    if (!pb.start().waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
+      return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé.", List.of());
     }
+    return parseOutput(Files.readString(log.toPath(), StandardCharsets.UTF_8), tests);
+  }
 
-    // --- 5. Main ---
-    sb.append("\nint main() {\n");
-    sb.append("  printf(\"###RESULT_START###\\n[\");\n");
+  private GeneratedScript generateFullSource(String code, List<TestCase> tests) {
+    var sb = new StringBuilder();
+    sb.append("#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n");
+    sb.append("#include <stdbool.h>\n#include <ctype.h>\n#include <limits.h>\n\n");
+    sb.append(getHarnessCode());
 
-    boolean first = true;
-    for (TestCase test : tests) {
-      String realFuncName = extractTestMethodName(test.getJunitCode());
+    var offset = (int) sb.toString().lines().count() + 1;
 
-      if ("unknown".equals(realFuncName)) {
-        continue;
+    sb.append("// --- STUDENT ---\n").append(code).append("\n\n");
+    sb.append("// --- TESTS ---\n");
+    tests.forEach(t -> sb.append(t.getJunitCode()).append("\n"));
+    sb.append(getMain(tests));
+
+    return new GeneratedScript(sb.toString(), offset);
+  }
+
+  private String cleanGccError(String raw, int offset, long studentLines) {
+    if (raw == null) return "";
+    var sb = new StringBuilder();
+    var pattern = Pattern.compile("(?:.*)solution\\.c:(\\d+):(\\d+):\\s*(.*)");
+
+    raw.lines().forEach(line -> {
+      if (line.contains("in definition of macro") || line.contains("note:")) return;
+
+      var matcher = pattern.matcher(line);
+      if (matcher.find()) {
+        try {
+          var lineNum = Integer.parseInt(matcher.group(1)) - offset;
+          var msg = matcher.group(3);
+
+          if (lineNum > 0 && lineNum <= studentLines + 1) {
+            sb.append("Ligne ").append(lineNum).append(": ").append(msg).append("\n");
+          } else {
+            sb.append("Erreur Test/Système (Ligne ").append(lineNum).append("): ").append(msg).append("\n");
+          }
+        } catch (Exception ignored) {}
+      } else if (line.contains("error:") && !line.contains("solution.c")) {
+        sb.append("Erreur Générale : ").append(line).append("\n");
       }
+    });
 
+    if (sb.isEmpty()) return "Erreur de compilation inconnue (Vérifiez la syntaxe).";
+    return sb.toString().trim();
+  }
+
+  private String getHarnessCode() {
+    return """
+      int current_passed = 1; char current_msg[512];
+      void my_assert_fail(const char* expr) { current_passed = 0; snprintf(current_msg, 512, "Assertion failed: %s", expr); }
+      
+      void check_int(long long a, long long e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Attendu: %lld, Reçu: %lld",e,a); } }
+      void check_double(double a, double e) { if (fabs(a-e)>0.0001) { current_passed=0; snprintf(current_msg,512,"Attendu: %f, Reçu: %f",e,a); } }
+      
+      // ICI : \\"%s\\" permet d'avoir \"%s\" dans le code C généré
+      void check_str(const char* a, const char* e) { if (strcmp(a,e)!=0) { current_passed=0; snprintf(current_msg,512,"Attendu: \\"%s\\", Reçu: \\"%s\\"",e,a); } }
+      
+      void check_ptr(void* a, void* e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Pointeur attendu: %p, Reçu: %p",e,a); } }
+
+      #define assert_eq(act, ...) _Generic((act), \
+        int:check_int, long:check_int, long long:check_int, \
+        double:check_double, \
+        char*:check_str, \
+        default:check_ptr \
+      )(act, __VA_ARGS__); if(!current_passed) return;
+      
+      #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
+      
+      // ICI : \\\\\\" permet d'imprimer un guillemet échappé dans le JSON (\")
+      void print_escaped(const char* s) { while(*s) { if(*s=='"') printf("\\\\\\\""); else putchar(*s); s++; } }
+      """;
+  }
+
+  private String getMain(List<TestCase> tests) {
+    var sb = new StringBuilder("\nint main() { printf(\"###RESULT_START###\\n[\");\n");
+    boolean first = true;
+    for (var test : tests) {
+      var name = extractTestMethodName(test.getJunitCode());
+      if ("unknown".equals(name)) continue;
       if (!first) sb.append("  printf(\",\");\n");
       first = false;
-
-      sb.append(String.format("""
-          {
-             current_passed = 1;
-             strcpy(current_msg, "OK");
-             %s(); 
-             printf("{\\"name\\":\\"%s\\", \\"passed\\":%%s, \\"msg\\":\\"", current_passed ? "true" : "false");
-             print_escaped(current_msg);
-             printf("\\"}");
-          }
-        """, realFuncName, realFuncName));
+      sb.append(String.format("{ current_passed=1; strcpy(current_msg,\"OK\"); %s(); printf(\"{\\\"name\\\":\\\"%s\\\", \\\"passed\\\":%%s, \\\"msg\\\":\\\"\", current_passed?\"true\":\"false\"); print_escaped(current_msg); printf(\"\\\"}\"); }\n", name, name));
     }
-
-    sb.append("\n  printf(\"]\\n###RESULT_END###\\n\");\n");
-    sb.append("  return 0;\n");
-    sb.append("}\n");
-
-    return sb.toString();
+    return sb.append("printf(\"]\\n###RESULT_END###\\n\"); return 0; }\n").toString();
   }
 
-  // ... (parseOutput et mapResults restent identiques) ...
   private SubmissionResultDTO parseOutput(String out, List<TestCase> tests) {
-    String jsonDebug = "";
     try {
-      int start = out.indexOf("###RESULT_START###");
-      int end = out.indexOf("###RESULT_END###");
-      if (start == -1 || end == -1) {
-        return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Sortie corrompue (Segmentation Fault ?) :\n" + out, List.of());
-      }
-      jsonDebug = out.substring(start + 18, end).trim();
+      var start = out.indexOf("###RESULT_START###");
+      var end = out.indexOf("###RESULT_END###");
+      if (start == -1 || end == -1) return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Crash lors de l'exécution (Segmentation fault ?)", List.of());
+
+      var json = out.substring(start + 18, end).trim();
       var type = mapper.getTypeFactory().constructCollectionType(List.class, RawResult.class);
-      List<RawResult> results = mapper.readValue(jsonDebug, type);
-      return mapResults(results, tests);
-    } catch (Exception e) {
-      return new SubmissionResultDTO(false, "PARSE_ERROR", "Erreur lecture résultats C: " + e.getMessage(), List.of());
+      List<RawResult> res = mapper.readValue(json, type);
+      return mapResults(res, tests);
+    } catch (JsonProcessingException e) {
+      return new SubmissionResultDTO(false, "PARSE_ERROR", "Erreur lecture résultats C", List.of());
     }
   }
 
-  private SubmissionResultDTO mapResults(List<RawResult> rawResults, List<TestCase> tests) {
-    Map<String, TestCase> testMap = tests.stream()
-      .collect(Collectors.toMap(
-        t -> extractTestMethodName(t.getJunitCode()),
-        t -> t,
-        (existing, replacement) -> existing
-      ));
-    List<TestResultDTO> dtos = rawResults.stream().map(r -> {
-      TestCase tc = testMap.get(r.name());
-      String code = (tc != null && tc.isVisible()) ? tc.getJunitCode() : null;
-      Long id = (tc != null) ? tc.getId() : null;
+  private SubmissionResultDTO mapResults(List<RawResult> raw, List<TestCase> tests) {
+    var map = tests.stream()
+      .filter(t -> extractTestMethodName(t.getJunitCode()) != null)
+      .collect(Collectors.toMap(t -> extractTestMethodName(t.getJunitCode()), t -> t, (e, r) -> e));
+
+    var dtos = raw.stream().map(r -> {
+      var tc = map.get(r.name());
+      var code = (tc != null && tc.isVisible()) ? tc.getJunitCode() : null;
+      var id = (tc != null) ? tc.getId() : null;
       return new TestResultDTO(id, r.name(), r.passed(), r.msg(), null, code);
     }).toList();
-    boolean success = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
-    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", success ? "Bravo !" : "Echec.", dtos);
+
+    var ok = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
+    return new SubmissionResultDTO(ok, ok?"SUCCESS":"FAILED", ok?"Bravo":"Echec", dtos);
   }
 
   private String extractTestMethodName(String code) {
+    if (code == null) return null;
     var m = Pattern.compile("void\\s+([a-zA-Z0-9_]+)\\s*\\(").matcher(code);
-    return m.find() ? m.group(1) : "unknown";
+    return m.find() ? m.group(1) : null;
   }
 
   private void deleteDirectory(Path path) {
@@ -240,5 +216,6 @@ public class CRunner implements LanguageRunner {
     } catch (IOException ignored) {}
   }
 
+  private record GeneratedScript(String content, int lineOffset) {}
   private record RawResult(String name, boolean passed, String msg) {}
 }

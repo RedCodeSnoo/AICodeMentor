@@ -42,6 +42,13 @@ public class JavaLanguageStrategy implements
       2. DECIDE: Is the object Immutable? (Data carrier only) -> USE 'public static record'.
       3. INCLUDE the Class/Record definition fully at the top.
       4. DO NOT wrap everything in a 'public class Solution'. Just output the static members.
+      
+      LINKED LIST / RECURSIVE DATA RULES:
+      1. EMPTY INPUTS: Handle 'null' heads/roots gracefully. DO NOT use 'requireNonNull(head)' if the list is allowed to be empty.
+      2. PASS-BY-VALUE: If a method modifies the list structure (add/remove) taking a 'Node' as parameter:
+         - IT MUST RETURN 'Node' (the new head).
+         - DO NOT use 'void' (impossible to update a null reference from caller).
+         - Example: 'Node append(Node head, int val)' instead of 'void append(...)'.
       """;
   }
 

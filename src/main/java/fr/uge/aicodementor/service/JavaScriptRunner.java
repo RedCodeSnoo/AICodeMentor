@@ -53,8 +53,9 @@ public class JavaScriptRunner implements LanguageRunner {
   }
 
   private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
+    var generated = prepareFullScript(code, tests);
     Path scriptPath = dir.resolve("solution.js");
-    Files.writeString(scriptPath, prepareFullScript(code, tests), StandardCharsets.UTF_8);
+    Files.writeString(scriptPath, generated.content(), StandardCharsets.UTF_8);
 
     File logFile = dir.resolve("run.log").toFile();
     ProcessBuilder pb = new ProcessBuilder("node", scriptPath.getFileName().toString());
@@ -71,18 +72,21 @@ public class JavaScriptRunner implements LanguageRunner {
     String output = Files.readString(logFile.toPath(), StandardCharsets.UTF_8);
 
     if (!output.contains("###RESULT_START###")) {
-      return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Erreur d'exécution JS :\n" + cleanJsError(output), List.of());
+      long studentLines = code.lines().count();
+      return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Erreur d'exécution JS :\n" + cleanJsError(output, generated.lineOffset(), studentLines), List.of());
     }
 
     return parseOutput(output, tests);
   }
 
-  private String prepareFullScript(String code, List<TestCase> tests) {
+  private GeneratedScript prepareFullScript(String code, List<TestCase> tests) {
     StringBuilder sb = new StringBuilder();
     sb.append("const assert = require('assert');\n");
     sb.append("const results = [];\n\n");
 
     sb.append("// --- STUDENT CODE ---\n");
+    int offset = 4;
+
     sb.append(code).append("\n\n");
 
     sb.append("// --- TESTS ---\n");
@@ -117,7 +121,7 @@ public class JavaScriptRunner implements LanguageRunner {
     sb.append("console.log(JSON.stringify(results));\n");
     sb.append("console.log('###RESULT_END###');\n");
 
-    return sb.toString();
+    return new GeneratedScript(sb.toString(), offset);
   }
 
   private SubmissionResultDTO parseOutput(String out, List<TestCase> tests) {
@@ -163,10 +167,32 @@ public class JavaScriptRunner implements LanguageRunner {
     return matcher.find() ? matcher.group(1) : "unknown";
   }
 
-  private String cleanJsError(String output) {
-    return output.lines()
-      .filter(l -> !l.contains("at ") && !l.contains("Module.") && !l.contains("node:"))
-      .collect(Collectors.joining("\n")).trim();
+  private String cleanJsError(String output, int offset, long maxLines) {
+    var sb = new StringBuilder();
+    // Regex pour capturer le chemin et la ligne : C:\...\solution.js:42
+    var p = Pattern.compile("(?:.*)solution\\.js:(\\d+)");
+
+    output.lines().forEach(line -> {
+      if (line.contains("at ") || line.contains("Module.") || line.contains("node:") || line.contains("Node.js v")) return;
+
+      var m = p.matcher(line);
+      if (m.find()) {
+        try {
+          int lineNum = Integer.parseInt(m.group(1)) - offset;
+
+          if (lineNum > maxLines) {
+            line = line.replaceAll("(?:.*)solution\\.js:\\d+", "Fin du fichier (Ligne " + maxLines + ")");
+            sb.append("⚠️ Il manque probablement une accolade '}' à la fin de votre code.\n");
+          } else if (lineNum > 0) {
+            line = line.replaceAll("(?:.*)solution\\.js:\\d+", "Ligne " + lineNum);
+          } else {
+            line = line.replaceAll("(?:.*)solution\\.js:\\d+", "Préambule");
+          }
+        } catch (Exception ignored) {}
+      }
+      sb.append(line).append("\n");
+    });
+    return sb.toString().trim();
   }
 
   private void deleteDirectory(Path path) {
@@ -179,4 +205,5 @@ public class JavaScriptRunner implements LanguageRunner {
   }
 
   private record RawResult(String name, boolean passed, String msg) {}
+  private record GeneratedScript(String content, int lineOffset) {}
 }

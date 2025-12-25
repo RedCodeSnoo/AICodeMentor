@@ -30,8 +30,8 @@ public class CLanguageStrategy implements
        - CHECK STRUCT FIELDS: Use the EXACT names from the solution (e.g. 'data' vs 'value', 'next' vs 'link').
     3. ASSERTIONS:
        - Use 'assert_eq(actual, expected)' (Polymorphic macro).
-       - FOR STRUCTS: Compare fields individually. NEVER compare structs directly.
-       - FOR STRINGS: Use assert_eq(str1, str2).
+       - Supported types: int, long, double, char* (string), AND POINTERS (Node*).
+       - FOR STRUCTS: Verify pointers (head, next) OR primitive fields (data). Do NOT compare full structs by value.
     4. OUTPUT: RAW CODE ONLY. No Markdown. No 'main'.
     """;
 

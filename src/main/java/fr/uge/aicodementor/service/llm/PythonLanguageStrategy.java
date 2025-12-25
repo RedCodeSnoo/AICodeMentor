@@ -47,7 +47,8 @@ public class PythonLanguageStrategy implements
       Task: Write EXACTLY %d standalone test functions.
       
       CRITICAL RULES:
-      1. ANALYZE THE CODE STRUCTURE FIRST:
+      1. THE CODE IS ALREADY IMPORTED. DO NOT REDEFINE CLASSES OR FUNCTIONS.
+      2. ANALYZE THE CODE STRUCTURE FIRST:
          - IF CLASS (OOP): You MUST instantiate it first.
            Example:
            def test_1():
@@ -55,15 +56,16 @@ public class PythonLanguageStrategy implements
                obj.method()
                assert_eq(obj.val, 1)
          - IF GLOBAL FUNCTION: Call it directly.
-      2. API STRICTNESS:
+      3. API STRICTNESS:
          - NO '.size()' method on lists/strings -> Use 'len(x)'.
          - NO '.push()' on lists -> Use '.append()'.
          - CHECK return types. If void, do not assert the result.
-      3. Format:
+      4. Format:
       def test_1():
           # Setup
           # Action
           assert_eq(actual, expected)
+      OUTPUT ONLY THE FUNCTIONS. NO OTHER CODE.
       """.formatted(count);
   }
 
