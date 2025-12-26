@@ -36,6 +36,9 @@ public class AnswerResult {
 
   public AnswerResult(boolean passed, String message, String hint,
                       int executionTimeMs, TestCase testCase, Answer answer) {
+    if (executionTimeMs < 0) {
+      throw new IllegalArgumentException("executionTimeMs can't be negative");
+    }
     this.passed = passed;
     this.message = Objects.requireNonNull(message);
     this.hint = Objects.requireNonNull(hint);

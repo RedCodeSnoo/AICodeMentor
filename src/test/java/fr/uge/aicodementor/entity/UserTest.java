@@ -1,64 +1,72 @@
 package fr.uge.aicodementor.entity;
 
 import org.junit.jupiter.api.Test;
+
 import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class UserTest {
 
-    // Teste la création d'un utilisateur valide et l'initialisation correcte de tous ses champs
-    @Test
-    void testCreateValidUser() {
-        User user = new User("test@uge.fr", "John", "Doe", Role.STUDENT);
+  // Teste la création d'un utilisateur valide et l'initialisation correcte de tous ses champs
+  @Test
+  void testCreateValidUser() {
+    var expectedEmail = "louis.dupont@uge.fr";
+    var expectedFirst = "Louis";
+    var expectedLast = "Dupont";
 
-        assertNull(user.getId());
-        assertEquals("test@uge.fr", user.getEmail());
-        assertEquals("John", user.getFirstName());
-        assertEquals("Doe", user.getLastName());
-        assertEquals(Role.STUDENT, user.getRole());
-        assertNotNull(user.getCreatedAt());
-        assertTrue(user.getCreatedExercises().isEmpty());
-        assertTrue(user.getAnswers().isEmpty());
-    }
+    var student = new User(expectedEmail, expectedFirst, expectedLast, Role.STUDENT);
+    var teacher = new User(expectedEmail, expectedFirst, expectedLast, Role.TEACHER);
 
-    // Teste que le constructeur par défaut (requis par JPA) initialise bien la date et les listes
-    @Test
-    void testDefaultConstructor() {
-        User user = new User();
+    assertNull(student.getId());
+    assertEquals(expectedEmail, student.getEmail());
+    assertEquals(expectedFirst, student.getFirstName());
+    assertEquals(expectedLast, student.getLastName());
+    assertEquals(Role.STUDENT, student.getRole());
+    assertEquals(Role.TEACHER, teacher.getRole());
+    assertNotNull(student.getCreatedAt());
+    assertTrue(student.getCreatedExercises().isEmpty());
+    assertTrue(student.getAnswers().isEmpty());
+  }
 
-        assertNotNull(user.getCreatedAt());
-        assertNotNull(user.getCreatedExercises());
-        assertNotNull(user.getAnswers());
-        assertTrue(user.getCreatedExercises().isEmpty());
-        assertTrue(user.getAnswers().isEmpty());
-    }
+  // Teste que le constructeur par défaut (requis par JPA) initialise bien la date et les listes
+  @Test
+  void testDefaultConstructor() {
+    var user = new User();
 
-    // Teste que le constructeur rejette les paramètres nuls (Fail-fast)
-    @Test
-    void testConstructorRejectNulls() {
-        assertThrows(NullPointerException.class, () -> new User(null, "John", "Doe", Role.TEACHER));
-        assertThrows(NullPointerException.class, () -> new User("a@a.fr", null, "Doe", Role.TEACHER));
-        assertThrows(NullPointerException.class, () -> new User("a@a.fr", "John", null, Role.TEACHER));
-        assertThrows(NullPointerException.class, () -> new User("a@a.fr", "John", "Doe", null));
-    }
+    assertNotNull(user.getCreatedAt());
+    assertNotNull(user.getCreatedExercises());
+    assertNotNull(user.getAnswers());
+    assertTrue(user.getCreatedExercises().isEmpty());
+    assertTrue(user.getAnswers().isEmpty());
+  }
 
-    // Teste l'encapsulation de la liste des exercices (doit être immuable)
-    @Test
-    void testCreatedExercisesEncapsulation() {
-        User teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-        List<Exercise> exercises = teacher.getCreatedExercises();
-        Exercise fakeExercise = new Exercise();
+  // Teste que le constructeur rejette les paramètres nuls (Fail-fast)
+  @Test
+  void testConstructorRejectNulls() {
+    assertThrows(NullPointerException.class, () -> new User(null, "John", "Doe", Role.TEACHER));
+    assertThrows(NullPointerException.class, () -> new User("a@a.fr", null, "Doe", Role.TEACHER));
+    assertThrows(NullPointerException.class, () -> new User("a@a.fr", "John", null, Role.TEACHER));
+    assertThrows(NullPointerException.class, () -> new User("a@a.fr", "John", "Doe", null));
+  }
 
-        assertThrows(UnsupportedOperationException.class, () -> exercises.add(fakeExercise));
-    }
+  // Teste l'encapsulation de la liste des exercices (doit être immuable)
+  @Test
+  void testCreatedExercisesEncapsulation() {
+    var teacher = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
+    var exercises = teacher.getCreatedExercises();
+    var fakeExercise = new Exercise();
 
-    // Teste l'encapsulation de la liste des réponses (doit être immuable)
-    @Test
-    void testAnswersEncapsulation() {
-        User student = new User("student@uge.fr", "S", "X", Role.STUDENT);
-        List<Answer> answers = student.getAnswers();
-        Answer fakeAnswer = new Answer();
+    assertThrows(UnsupportedOperationException.class, () -> exercises.add(fakeExercise));
+  }
 
-        assertThrows(UnsupportedOperationException.class, () -> answers.add(fakeAnswer));
-    }
+  // Teste l'encapsulation de la liste des réponses (doit être immuable)
+  @Test
+  void testAnswersEncapsulation() {
+    var student = new User("student@uge.fr", "S", "X", Role.STUDENT);
+    var answers = student.getAnswers();
+    var fakeAnswer = new Answer();
+
+    assertThrows(UnsupportedOperationException.class, () -> answers.add(fakeAnswer));
+  }
 }
