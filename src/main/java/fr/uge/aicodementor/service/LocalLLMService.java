@@ -1,9 +1,12 @@
 package fr.uge.aicodementor.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
+import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
 import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.service.llm.LanguageStrategy;
 import fr.uge.aicodementor.service.llm.LanguageStrategyFactory;
 import fr.uge.aicodementor.service.llm.LlamaClient;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -20,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 @ApplicationScoped
+@SuppressWarnings("unused") // Justification: Bean injecté par CDI via ses interfaces
 public class LocalLLMService implements
   ExerciseGenerator,
   ExerciseRefiner,
@@ -28,12 +32,18 @@ public class LocalLLMService implements
   ExerciseAssembler {
 
   private static final Logger logger = LoggerFactory.getLogger(LocalLLMService.class);
+  private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL);
+  private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("(\\w+)\\s*\\(");
+
   private final ObjectMapper mapper = new ObjectMapper();
 
-  private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL);
+  @Inject
+  @SuppressWarnings("unused") // Justification: Champ injecté par CDI
+  private LlamaClient llmClient;
 
-  @Inject LlamaClient llmClient;
-  @Inject LanguageStrategyFactory strategyFactory;
+  @Inject
+  @SuppressWarnings("unused") // Justification: Champ injecté par CDI
+  private LanguageStrategyFactory strategyFactory;
 
   private static final String PROMPT_SKELETON = """
     You are a Coding Architect. Output valid JSON.
@@ -48,26 +58,10 @@ public class LocalLLMService implements
     
     CODE CONSTRAINTS (functionSignature):
     1. GENERAL RULE: If the exercise requires a custom data structure (e.g. Node), define it BEFORE the main function/class.
-    
-    2. LANGUAGE SPECIFICS:
-       - JAVA: 
-           * SYNTAX: VALID JAVA SYNTAX IS MANDATORY. You MUST use semicolons ';' at the end of fields and statements.
-           * COLLECTIONS RULE: ALWAYS use Interfaces (List, Set, Map) for parameters and return types. NEVER use concrete types (ArrayList, HashMap, HashSet).
-           * MUTABILITY RULE: If the object needs to change state (add/remove items, setters), USE 'public static class'.
-           * IMMUTABILITY RULE: USE 'public static record' ONLY for pure data carriers.
-           * SKELETON BODIES: Methods MUST have a body. Use '{}' for void, 'return 0/null/false;' for others. NO logic.
-           
-       - PYTHON: 
-           * Define 'class Name:'. Use 'pass' or 'return ...'.
-           
-       - C: 
-           * 'typedef struct {...} Name;' BEFORE function prototype.
-           
-       - JAVASCRIPT: 
-           * FUNCTIONAL: Use 'function name() {}'.
-           * OOP: Use 'class Name { ... }'.
-           * METHODS: MUST have an empty body '{}'. DO NOT use semicolons ';' after method signatures.
-           * BAD: 'push(val);' -> GOOD: 'push(val) {}'
+    2. JAVA: Use Interface types (List, Map). Semicolons mandatory.
+    3. PYTHON: Use 'pass' for empty bodies.
+    4. C: Typedef struct BEFORE function.
+    5. JS: Function or class. No types.
     """;
 
   private static final String PROMPT_HINT_SYSTEM = """
@@ -79,30 +73,24 @@ public class LocalLLMService implements
   @Override
   public LLMGenerationResultDTO generateExercise(String prompt, Language language) {
     Objects.requireNonNull(prompt);
+    Objects.requireNonNull(language);
     var strategy = strategyFactory.get(language);
 
     try (var scope = Executors.newVirtualThreadPerTaskExecutor()) {
-      var jsonSkeleton = llmClient.generate(PROMPT_SKELETON, "Subject: " + prompt + "\nLanguage: " + language, 1500, 0.1f);
-      var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
+      var skeleton = generateSkeleton(prompt, language);
 
-      var fSol = scope.submit(() -> {
-        var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        var rawCode = extractCode(llmClient.generate(strategy.solutionProvider().getSolutionPrompt(), usr, 2048, 0.4f));
-        return strategy.cleaner().cleanResult(rawCode, "SOLUTION");
-      });
-
-      var fTest = scope.submit(() -> {
-        var name = extractMethodName(skel.functionSignature());
-        var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        return strategy.parser().parseTests(extractCode(llmClient.generate(strategy.testProvider().getTestPrompt(name, 3), usr, 4096, 0.5f)));
-      });
+      var solutionFuture = scope.submit(() -> generateSolution(skeleton, strategy));
+      var testsFuture = scope.submit(() -> generateTests(skeleton, strategy));
 
       return new LLMGenerationResultDTO(
-        skel.title(), skel.description(), skel.difficulty(), language.name(),
-        skel.functionSignature(), fSol.get(), skel.concepts(), fTest.get()
+        skeleton.title(), skeleton.description(), skeleton.difficulty(), language.name(),
+        skeleton.functionSignature(), solutionFuture.get(), skeleton.concepts(), testsFuture.get()
       );
-    } catch (InterruptedException | ExecutionException e) {
-      throw new RuntimeException("Echec génération", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new RuntimeException("Génération interrompue", e);
+    } catch (ExecutionException e) {
+      throw new RuntimeException("Echec de la génération asynchrone", e.getCause());
     }
   }
 
@@ -111,39 +99,14 @@ public class LocalLLMService implements
     Objects.requireNonNull(targetType);
     Objects.requireNonNull(instruction);
     Objects.requireNonNull(context);
+    logger.info("Modification type: {} for language: {}", targetType, context.language());
 
-    logger.info("Modification exercise type: {} for language: {}", targetType, context.language());
-
-    if ("TITLE".equals(targetType)) {
-      var raw = llmClient.generate("Rename exercise in French. Max 10 words. OUTPUT ONLY TITLE.",
-        "Title: " + currentContent + "\nInstruction: " + instruction, 128, 0.7f);
-      return cleanFiller(raw).replaceAll("(?i)^(titre|title)\\s*:\\s*", "").replace("\"", "").trim();
-    }
-
-    if ("DESCRIPTION".equals(targetType)) {
-      return cleanFiller(llmClient.generate("Rewrite text in French. Output ONLY new text.",
-        "Original:\n" + currentContent + "\nInstruction:\n" + instruction, 1024, 0.7f)).replace("```", "").trim();
-    }
-
-    if ("REGENERATE_TESTS".equals(targetType)) {
-      var strategy = strategyFactory.get(context.language());
-      var methodName = extractMethodName(context.signature());
-      var prompt = strategy.testProvider().getTestPrompt(methodName, 3);
-
-      var userPrompt = "Signature:\n" + context.signature() +
-        "\nDescription:\n" + context.description() +
-        "\nReference Solution:\n" + currentContent +
-        "\nInstruction:\nRegenerate ALL tests to match this solution. " + instruction;
-
-      var rawResult = llmClient.generate(prompt, userPrompt, 4096, 0.5f);
-      return extractCode(rawResult);
-    }
-
-    var strategy = strategyFactory.get(context.language());
-    var promptInfo = strategy.modifier().getModificationPrompt(targetType, context, currentContent, instruction);
-    var rawResult = llmClient.generate(promptInfo.system(), promptInfo.user(), 2048, 0.3f);
-
-    return strategy.cleaner().cleanResult(extractCode(rawResult), targetType);
+    return switch (targetType) {
+      case "TITLE" -> modifyTitle(currentContent, instruction);
+      case "DESCRIPTION" -> modifyDescription(currentContent, instruction);
+      case "REGENERATE_TESTS" -> regenerateTests(currentContent, instruction, context);
+      default -> applyStandardModification(targetType, instruction, currentContent, context);
+    };
   }
 
   @Override
@@ -152,102 +115,164 @@ public class LocalLLMService implements
     Objects.requireNonNull(input);
     Objects.requireNonNull(onToken);
 
-    switch (step) {
-      case SKELETON -> llmClient.stream(PROMPT_SKELETON, "Subject: " + input + "\nLanguage: " + language, onToken);
+    if (step == GenerationStep.SKELETON) {
+      llmClient.stream(PROMPT_SKELETON, "Subject: " + input + "\nLanguage: " + language, onToken);
+      return;
+    }
 
-      case SOLUTION -> {
-        var skel = mapJsonToSkeleton(parseJsonSafe(input));
-        var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        llmClient.stream(strategyFactory.get(language).solutionProvider().getSolutionPrompt(), usr, onToken);
-      }
+    var skeleton = mapJsonToSkeleton(parseJsonSafe(input));
+    var userPrompt = "Sig:\n" + skeleton.functionSignature() + "\nDesc:\n" + skeleton.description();
+    var strategy = strategyFactory.get(language);
 
-      case TESTS -> {
-        var skel = mapJsonToSkeleton(parseJsonSafe(input));
-        var name = extractMethodName(skel.functionSignature());
-        var usr = "Sig:\n" + skel.functionSignature() + "\nDesc:\n" + skel.description();
-        llmClient.stream(strategyFactory.get(language).testProvider().getTestPrompt(name, 3), usr, onToken);
-      }
+    if (step == GenerationStep.SOLUTION) {
+      llmClient.stream(strategy.solutionProvider().getSolutionPrompt(), userPrompt, onToken);
+    } else if (step == GenerationStep.TESTS) {
+      var methodName = extractMethodName(skeleton.functionSignature());
+      llmClient.stream(strategy.testProvider().getTestPrompt(methodName, 3), userPrompt, onToken);
     }
   }
 
   @Override
   public LLMGenerationResultDTO assemble(String jsonSkeleton, String solutionCode, String testsCode) {
     logger.info("Début assemblage exercice...");
+    var skeleton = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
+    var languageStr = skeleton.language() != null ? skeleton.language().trim().toUpperCase() : "JAVA";
+
+    Language lang;
     try {
-      var skel = mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
-      var langStr = skel.language() != null ? skel.language().trim().toUpperCase() : "JAVA";
-      var strategy = strategyFactory.get(Language.valueOf(langStr));
-
-      var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
-
-      return new LLMGenerationResultDTO(
-        skel.title(), skel.description(), skel.difficulty(), skel.language(),
-        skel.functionSignature(), cleanSolution, skel.concepts(),
-        strategy.parser().parseTests(extractCode(testsCode))
-      );
-    } catch (Exception e) {
-      logger.error("Erreur critique lors de l'assemblage", e);
-      throw new RuntimeException("Erreur assemblage: " + e.getMessage(), e);
+      lang = Language.valueOf(languageStr);
+    } catch (IllegalArgumentException e) {
+      lang = Language.JAVA;
     }
+
+    var strategy = strategyFactory.get(lang);
+    var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
+
+    return new LLMGenerationResultDTO(
+      skeleton.title(), skeleton.description(), skeleton.difficulty(), skeleton.language(),
+      skeleton.functionSignature(), cleanSolution, skeleton.concepts(),
+      strategy.parser().parseTests(extractCode(testsCode))
+    );
   }
 
   @Override
-  public String generateHint(String d, String s, String c, String f, String e) {
-    return llmClient.generate(PROMPT_HINT_SYSTEM, "CTX: " + d + "\nSOL: " + s + "\nCODE: " + c + "\nFAIL: " + f + "\nERR: " + e, 256, 0.7f).trim();
+  public String generateHint(String desc, String sol, String code, String fail, String err) {
+    var prompt = "CTX: " + desc + "\nSOL: " + sol + "\nCODE: " + code + "\nFAIL: " + fail + "\nERR: " + err;
+    return llmClient.generate(PROMPT_HINT_SYSTEM, prompt, 256, 0.7f).trim();
   }
 
-  private JsonNode parseJsonSafe(String t) {
+  // --- PRIVATE HELPERS (Generation) ---
+
+  private Skeleton generateSkeleton(String prompt, Language language) {
+    var userPrompt = "Subject: " + prompt + "\nLanguage: " + language;
+    var jsonSkeleton = llmClient.generate(PROMPT_SKELETON, userPrompt, 1500, 0.1f);
+    return mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
+  }
+
+  private String generateSolution(Skeleton skeleton, LanguageStrategy strategy) {
+    var userPrompt = "Sig:\n" + skeleton.functionSignature() + "\nDesc:\n" + skeleton.description();
+    var rawCode = extractCode(llmClient.generate(strategy.solutionProvider().getSolutionPrompt(), userPrompt, 2048, 0.4f));
+    return strategy.cleaner().cleanResult(rawCode, "SOLUTION");
+  }
+
+  private List<TestCaseDTO> generateTests(Skeleton skeleton, LanguageStrategy strategy) {
+    var methodName = extractMethodName(skeleton.functionSignature());
+    var userPrompt = "Sig:\n" + skeleton.functionSignature() + "\nDesc:\n" + skeleton.description();
+    var rawResult = llmClient.generate(strategy.testProvider().getTestPrompt(methodName, 3), userPrompt, 4096, 0.5f);
+    return strategy.parser().parseTests(extractCode(rawResult));
+  }
+
+  // --- PRIVATE HELPERS (Modification) ---
+
+  private String modifyTitle(String currentContent, String instruction) {
+    var userPrompt = "Title: " + currentContent + "\nInstruction: " + instruction;
+    var raw = llmClient.generate("Rename exercise in French. Max 10 words. OUTPUT ONLY TITLE.", userPrompt, 128, 0.7f);
+    return cleanFiller(raw).replaceAll("(?i)^(titre|title)\\s*:\\s*", "").replace("\"", "").trim();
+  }
+
+  private String modifyDescription(String currentContent, String instruction) {
+    var userPrompt = "Original:\n" + currentContent + "\nInstruction:\n" + instruction;
+    var raw = llmClient.generate("Rewrite text in French. Output ONLY new text.", userPrompt, 1024, 0.7f);
+    return cleanFiller(raw).replace("```", "").trim();
+  }
+
+  private String regenerateTests(String currentContent, String instruction, ExerciseContext context) {
+    var strategy = strategyFactory.get(context.language());
+    var methodName = extractMethodName(context.signature());
+    var systemPrompt = strategy.testProvider().getTestPrompt(methodName, 3);
+
+    var userPrompt = "Signature:\n" + context.signature() +
+      "\nDescription:\n" + context.description() +
+      "\nReference Solution:\n" + currentContent +
+      "\nInstruction:\nRegenerate ALL tests to match this solution. " + instruction;
+
+    return extractCode(llmClient.generate(systemPrompt, userPrompt, 4096, 0.5f));
+  }
+
+  private String applyStandardModification(String targetType, String instruction, String currentContent, ExerciseContext context) {
+    var strategy = strategyFactory.get(context.language());
+    var promptInfo = strategy.modifier().getModificationPrompt(targetType, context, currentContent, instruction);
+    var rawResult = llmClient.generate(promptInfo.system(), promptInfo.user(), 2048, 0.3f);
+    return strategy.cleaner().cleanResult(extractCode(rawResult), targetType);
+  }
+
+  // --- PRIVATE HELPERS (Utils) ---
+
+  private JsonNode parseJsonSafe(String text) {
     try {
-      int s = t.indexOf('{'), e = t.lastIndexOf('}');
-      if (s == -1) return mapper.createObjectNode();
-      return mapper.readTree(t.substring(s, e + 1));
-    } catch (Exception e) {
+      int start = text.indexOf('{');
+      int end = text.lastIndexOf('}');
+      if (start == -1) return mapper.createObjectNode();
+      return mapper.readTree(text.substring(start, end + 1));
+    } catch (JsonProcessingException e) {
+      logger.warn("Echec parsing JSON LLM: {}", e.getMessage());
       return mapper.createObjectNode();
     }
   }
 
-  private Skeleton mapJsonToSkeleton(JsonNode j) {
-    var s = j.path("functionSignature").asText("void t()")
-      .replace("...", "/* votre code ici */")
-      .trim();
+  private Skeleton mapJsonToSkeleton(JsonNode json) {
+    var sig = json.path("functionSignature").asText("void t()").replace("...", "/* code */").trim();
+    var langStr = json.path("language").asText("JAVA").trim();
 
-    var l = j.path("language").asText("JAVA").trim();
-
-    if ("JAVA".equalsIgnoreCase(l) && !s.contains("class ") && !s.contains("record ") && !s.contains("static")) {
-      s = "public static " + s;
+    if ("JAVA".equalsIgnoreCase(langStr) && !isFullJavaSignature(sig)) {
+      sig = "public static " + sig;
     }
 
-    var c = new ArrayList<String>();
-    j.path("concepts").forEach(n -> c.add(n.asText()));
+    var concepts = new ArrayList<String>();
+    json.path("concepts").forEach(n -> concepts.add(n.asText()));
 
     return new Skeleton(
-      j.path("title").asText("Ex").trim(),
-      j.path("description").asText(""),
-      j.path("difficulty").asText("L1").trim().toUpperCase(),
-      l.toUpperCase(),
-      s, c
+      json.path("title").asText("Exercice").trim(),
+      json.path("description").asText("").trim(),
+      json.path("difficulty").asText("L1").trim().toUpperCase(),
+      langStr.toUpperCase(),
+      sig,
+      concepts
     );
   }
 
-  private String extractCode(String t) {
-    if (t == null) return "";
-    var m = CODE_BLOCK_PATTERN.matcher(t);
-    if (m.find()) {
-      return m.group(1).trim();
+  private boolean isFullJavaSignature(String sig) {
+    return sig.contains("class ") || sig.contains("record ") || sig.contains("static");
+  }
+
+  private String extractCode(String text) {
+    if (text == null) return "";
+    var matcher = CODE_BLOCK_PATTERN.matcher(text);
+    if (matcher.find()) {
+      return matcher.group(1).trim();
     }
-    return t.replaceAll("```(?:java|python|javascript|js|c|cpp)?", "").replace("```", "").trim();
+    return text.replaceAll("```(?:java|python|javascript|js|c|cpp)?", "").replace("```", "").trim();
   }
 
-  private static String extractMethodName(String s) {
-    var m = Pattern.compile("(\\w+)\\s*\\(").matcher(s == null ? "" : s);
-    return m.find() ? m.group(1) : "";
+  private static String extractMethodName(String sig) {
+    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(sig, ""));
+    return matcher.find() ? matcher.group(1) : "";
   }
 
-  private String cleanFiller(String t) {
-    return t == null ? "" : t.replaceAll("(?i)^(bien s[uû]r|voici|ok|d'accord).*?[:\\n]\\s*", "").replace("\"", "").trim();
+  private String cleanFiller(String text) {
+    return text == null ? "" : text.replaceAll("(?i)^(bien s[uû]r|voici|ok|d'accord).*?[:\\n]\\s*", "").replace("\"", "").trim();
   }
 
   private record Skeleton(String title, String description, String difficulty, String language,
-                          String functionSignature, List<String> concepts) {
-  }
+                          String functionSignature, List<String> concepts) {}
 }
