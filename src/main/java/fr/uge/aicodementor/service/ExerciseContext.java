@@ -9,4 +9,9 @@ public record ExerciseContext(
   String solutionCode,
   List<String> existingTests,
   Language language
-) {}
+) {
+
+  public ExerciseContext {
+    existingTests = existingTests != null ? List.copyOf(existingTests) : List.of();
+  }
+}

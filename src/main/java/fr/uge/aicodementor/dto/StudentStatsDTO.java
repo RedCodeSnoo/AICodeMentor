@@ -12,4 +12,10 @@ public record StudentStatsDTO(
   long totalHints,
   Map<String, Long> successByDifficulty,
   Map<String, Long> successByLanguage
-) {}
+) {
+
+  public StudentStatsDTO {
+    successByDifficulty = successByDifficulty != null ? Map.copyOf(successByDifficulty) : Map.of();
+    successByLanguage = successByLanguage != null ? Map.copyOf(successByLanguage) : Map.of();
+  }
+}

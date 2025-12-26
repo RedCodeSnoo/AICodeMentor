@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,7 +26,8 @@ public class TestCase {
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  @JsonIgnore
+  // FIX SPOTBUGS: On garde la protection sur le champ
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA")
   private Exercise exercise;
 
   // Justification: Hibernate injecte sa propre implémentation de List, ce champ ne doit pas être final
@@ -36,7 +37,6 @@ public class TestCase {
 
   public TestCase() {
   }
-
 
   public TestCase(String junitCode, int orderIndex, boolean visible, Exercise exercise) {
     this.junitCode = Objects.requireNonNull(junitCode);
@@ -50,10 +50,7 @@ public class TestCase {
   public int getOrderIndex() { return orderIndex; }
   public boolean isVisible() { return visible; }
 
-
   public Exercise getExercise() { return exercise; }
-
-
 
   public void internalAddAnswerResult(AnswerResult result) {
     Objects.requireNonNull(result);

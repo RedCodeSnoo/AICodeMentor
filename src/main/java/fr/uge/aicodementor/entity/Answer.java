@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -36,6 +37,8 @@ public class Answer {
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
+  // FIX SPOTBUGS: On garde la protection sur le champ (la source du problème)
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA - Mutable par design")
   private Exercise exercise;
 
   // Justification: Hibernate injecte sa propre implémentation de List (PersistentBag)

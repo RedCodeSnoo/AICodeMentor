@@ -21,10 +21,26 @@ public record ExerciseResponseDTO(
   List<ConceptDTO> concepts
 ) {
 
+  public ExerciseResponseDTO {
+    concepts = concepts != null ? List.copyOf(concepts) : List.of();
+  }
+
   public record UserSummaryDTO(Long id, String email, String firstName, String lastName) {}
   public record ConceptDTO(Long id, String name) {}
 
   public static ExerciseResponseDTO fromEntity(Exercise ex) {
+    var creator = ex.getCreatedBy();
+    var userDto = new UserSummaryDTO(
+      creator.getId(),
+      creator.getEmail(),
+      creator.getFirstName(),
+      creator.getLastName()
+    );
+
+    var conceptsDto = ex.getConcepts().stream()
+      .map(c -> new ConceptDTO(c.getId(), c.getName()))
+      .toList();
+
     return new ExerciseResponseDTO(
       ex.getId(),
       ex.getTitle(),
@@ -36,15 +52,8 @@ public record ExerciseResponseDTO(
       ex.isPublished(),
       ex.getCreatedAt(),
       ex.getUpdatedAt(),
-      new UserSummaryDTO(
-        ex.getCreatedBy().getId(),
-        ex.getCreatedBy().getEmail(),
-        ex.getCreatedBy().getFirstName(),
-        ex.getCreatedBy().getLastName()
-      ),
-      ex.getConcepts().stream()
-        .map(c -> new ConceptDTO(c.getId(), c.getName()))
-        .toList()
+      userDto,
+      conceptsDto
     );
   }
 }

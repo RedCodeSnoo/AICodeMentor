@@ -15,11 +15,26 @@ public record AnswerResponseDTO(
   List<ResultDTO> results
 ) {
 
+  public AnswerResponseDTO {
+    results = results != null ? List.copyOf(results) : List.of();
+  }
+
   public record UserSummaryDTO(Long id, String email, String fullName) {}
 
   public record ResultDTO(boolean passed, String message, String hint, int executionTimeMs) {}
 
   public static AnswerResponseDTO fromEntity(Answer answer) {
+    var user = answer.getAnsweredBy();
+    var userDto = new UserSummaryDTO(
+      user.getId(),
+      user.getEmail(),
+      user.getFirstName() + " " + user.getLastName()
+    );
+
+    var resultsDto = answer.getResults().stream()
+      .map(r -> new ResultDTO(r.isPassed(), r.getMessage(), r.getHint(), r.getExecutionTimeMs()))
+      .toList();
+
     return new AnswerResponseDTO(
       answer.getId(),
       answer.getCode(),
@@ -27,14 +42,8 @@ public record AnswerResponseDTO(
       answer.getFeedback(),
       answer.getAnsweredAt(),
       answer.getExercise().getId(),
-      new UserSummaryDTO(
-        answer.getAnsweredBy().getId(),
-        answer.getAnsweredBy().getEmail(),
-        answer.getAnsweredBy().getFirstName() + " " + answer.getAnsweredBy().getLastName()
-      ),
-      answer.getResults().stream().map(r -> new ResultDTO(
-        r.isPassed(), r.getMessage(), r.getHint(), r.getExecutionTimeMs()
-      )).toList()
+      userDto,
+      resultsDto
     );
   }
 }
