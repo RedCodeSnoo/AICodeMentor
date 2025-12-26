@@ -3,13 +3,15 @@ package fr.uge.aicodementor.repository;
 import fr.uge.aicodementor.entity.Exercise;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 @ApplicationScoped
 public class ExerciseRepository {
@@ -20,16 +22,15 @@ public class ExerciseRepository {
   private EntityManager entityManager;
 
   @Transactional
-  public Exercise save(Exercise ex) {
-    Objects.requireNonNull(ex);
-    if (ex.getId() == null) {
-      logger.debug("Persistance d'un nouvel exercice : {}", ex.getTitle());
-      entityManager.persist(ex);
-      return ex;
-    } else {
-      logger.debug("Mise a jour de l'exercice ID: {}", ex.getId());
-      return entityManager.merge(ex);
+  public Exercise save(Exercise exercise) {
+    Objects.requireNonNull(exercise);
+    if (exercise.getId() == null) {
+      logger.debug("Persistance d'un nouvel exercice : {}", exercise.getTitle());
+      entityManager.persist(exercise);
+      return exercise;
     }
+    logger.debug("Mise a jour de l'exercice ID: {}", exercise.getId());
+    return entityManager.merge(exercise);
   }
 
   @Transactional
@@ -52,7 +53,7 @@ public class ExerciseRepository {
           """, Exercise.class)
         .setParameter("id", id)
         .getSingleResult());
-    } catch (jakarta.persistence.NoResultException e) {
+    } catch (NoResultException e) {
       return Optional.empty();
     }
   }

@@ -9,7 +9,11 @@ import jakarta.transaction.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 @ApplicationScoped
 public class AnswerRepository {
@@ -23,13 +27,13 @@ public class AnswerRepository {
   public Answer save(Answer answer) {
     Objects.requireNonNull(answer);
     if (answer.getId() == null) {
-      logger.debug("Creation d'une nouvelle reponse pour user: {} sur exercice: {}", answer.getAnsweredBy().getId(), answer.getExercise().getId());
+      logger.debug("Creation d'une nouvelle reponse pour user: {} sur exercice: {}",
+        answer.getAnsweredBy().getId(), answer.getExercise().getId());
       entityManager.persist(answer);
       return answer;
-    } else {
-      logger.debug("Mise a jour de la reponse ID: {}", answer.getId());
-      return entityManager.merge(answer);
     }
+    logger.debug("Mise a jour de la reponse ID: {}", answer.getId());
+    return entityManager.merge(answer);
   }
 
   @Transactional
@@ -56,8 +60,7 @@ public class AnswerRepository {
   }
 
   public List<Answer> findAll() {
-    return entityManager.createQuery("SELECT e FROM Answer e", Answer.class)
-      .getResultList();
+    return entityManager.createQuery("SELECT e FROM Answer e", Answer.class).getResultList();
   }
 
   public Optional<Answer> findLatestByExerciseAndUser(Long exerciseId, Long userId) {
@@ -65,9 +68,14 @@ public class AnswerRepository {
     Objects.requireNonNull(userId);
     logger.trace("Recherche de la derniere reponse (exercice: {}, user: {})", exerciseId, userId);
     try {
-      return Optional.of(entityManager.createQuery(
-          "SELECT a FROM Answer a LEFT JOIN FETCH a.results WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId ORDER BY a.answeredAt DESC", Answer.class)
-        .setParameter("exId", exerciseId)
+      var query = entityManager.createQuery("""
+          SELECT a FROM Answer a
+          LEFT JOIN FETCH a.results
+          WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId
+          ORDER BY a.answeredAt DESC
+          """, Answer.class);
+
+      return Optional.of(query.setParameter("exId", exerciseId)
         .setParameter("userId", userId)
         .setMaxResults(1)
         .getSingleResult());
@@ -86,40 +94,37 @@ public class AnswerRepository {
 
   public long countDistinctExercisesSolvedByUser(Long userId) {
     Objects.requireNonNull(userId);
-
-    var jpql = "SELECT COUNT(DISTINCT a.exercise.id) FROM Answer a " +
-      "JOIN a.exercise e " +
-      "WHERE a.answeredBy.id = :userId " +
-      "AND a.status = 'SUCCESS' " +
-      "AND e.published = true";
-
-    return entityManager.createQuery(jpql, Long.class)
+    return entityManager.createQuery("""
+        SELECT COUNT(DISTINCT a.exercise.id) FROM Answer a
+        JOIN a.exercise e
+        WHERE a.answeredBy.id = :userId
+        AND a.status = 'SUCCESS'
+        AND e.published = true
+        """, Long.class)
       .setParameter("userId", userId)
       .getSingleResult();
   }
 
   public Map<String, Long> countSolvedByDifficulty(Long userId) {
-    Objects.requireNonNull(userId);
-    var results = entityManager.createQuery(
-        "SELECT a.exercise.difficulty, COUNT(DISTINCT a.exercise.id) " +
-          "FROM Answer a WHERE a.answeredBy.id = :userId AND a.status = 'SUCCESS' " +
-          "GROUP BY a.exercise.difficulty", Object[].class)
-      .setParameter("userId", userId)
-      .getResultList();
-
-    var map = new HashMap<String, Long>();
-    for (var row : results) {
-      map.put(row[0].toString(), (Long) row[1]);
-    }
-    return map;
+    return countGroupedAttribute(userId, "difficulty");
   }
 
   public Map<String, Long> countSolvedByLanguage(Long userId) {
+    return countGroupedAttribute(userId, "language");
+  }
+
+  private Map<String, Long> countGroupedAttribute(Long userId, String attribute) {
     Objects.requireNonNull(userId);
-    var results = entityManager.createQuery(
-        "SELECT a.exercise.language, COUNT(DISTINCT a.exercise.id) " +
-          "FROM Answer a WHERE a.answeredBy.id = :userId AND a.status = 'SUCCESS' " +
-          "GROUP BY a.exercise.language", Object[].class)
+    // FIX SpotBugs: Utilisation de %n et échappement des newlines du Text Block
+    // Le %1$s permet de réutiliser 'attribute' deux fois sans le passer deux fois
+    var jpql = """
+        SELECT a.exercise.%1$s, COUNT(DISTINCT a.exercise.id)%n\
+        FROM Answer a%n\
+        WHERE a.answeredBy.id = :userId AND a.status = 'SUCCESS'%n\
+        GROUP BY a.exercise.%1$s\
+        """.formatted(attribute);
+
+    var results = entityManager.createQuery(jpql, Object[].class)
       .setParameter("userId", userId)
       .getResultList();
 
@@ -133,12 +138,14 @@ public class AnswerRepository {
   public long countTotalAttemptsForSolvedExercises(Long userId) {
     Objects.requireNonNull(userId);
     logger.trace("Calcul du total des tentatives pour user: {}", userId);
-    var jpql = "SELECT COUNT(a) FROM Answer a " +
-      "WHERE a.answeredBy.id = :userId " +
-      "AND a.exercise.id IN (" +
-      "    SELECT DISTINCT b.exercise.id FROM Answer b " +
-      "    WHERE b.answeredBy.id = :userId AND b.status = 'SUCCESS'" +
-      ")";
+    var jpql = """
+        SELECT COUNT(a) FROM Answer a
+        WHERE a.answeredBy.id = :userId
+        AND a.exercise.id IN (
+            SELECT DISTINCT b.exercise.id FROM Answer b
+            WHERE b.answeredBy.id = :userId AND b.status = 'SUCCESS'
+        )
+        """;
     return entityManager.createQuery(jpql, Long.class)
       .setParameter("userId", userId)
       .getSingleResult();
@@ -147,9 +154,12 @@ public class AnswerRepository {
   public List<java.sql.Date> findActivityDates(Long userId) {
     Objects.requireNonNull(userId);
     logger.trace("Recuperation des dates d'activite pour user: {}", userId);
-    return entityManager.createQuery(
-        "SELECT DISTINCT CAST(a.answeredAt AS date) FROM Answer a WHERE a.answeredBy.id = :userId ORDER BY CAST(a.answeredAt AS date) DESC",
-        java.sql.Date.class)
+    return entityManager.createQuery("""
+        SELECT DISTINCT CAST(a.answeredAt AS date)
+        FROM Answer a
+        WHERE a.answeredBy.id = :userId
+        ORDER BY CAST(a.answeredAt AS date) DESC
+        """, java.sql.Date.class)
       .setParameter("userId", userId)
       .getResultList();
   }
@@ -157,13 +167,14 @@ public class AnswerRepository {
   public long countHintsUsedByUser(Long userId) {
     Objects.requireNonNull(userId);
     logger.trace("Comptage des indices utilises par user: {}", userId);
-    var jpql = "SELECT COUNT(r) FROM AnswerResult r " +
-      "JOIN r.answer a " +
-      "WHERE a.answeredBy.id = :userId " +
-      "AND r.hint IS NOT NULL " +
-      "AND r.hint <> 'Pas d''indice.' " +
-      "AND r.hint <> ''";
-
+    var jpql = """
+        SELECT COUNT(r) FROM AnswerResult r
+        JOIN r.answer a
+        WHERE a.answeredBy.id = :userId
+        AND r.hint IS NOT NULL
+        AND r.hint <> 'Pas d''indice.'
+        AND r.hint <> ''
+        """;
     return entityManager.createQuery(jpql, Long.class)
       .setParameter("userId", userId)
       .getSingleResult();
@@ -172,9 +183,10 @@ public class AnswerRepository {
   public List<Long> findSolvedExerciseIdsByUser(Long userId) {
     Objects.requireNonNull(userId);
     logger.trace("Recuperation des IDs d'exercices resolus pour user: {}", userId);
-    return entityManager.createQuery(
-        "SELECT DISTINCT a.exercise.id FROM Answer a " +
-          "WHERE a.answeredBy.id = :uid AND a.status = 'SUCCESS'", Long.class)
+    return entityManager.createQuery("""
+        SELECT DISTINCT a.exercise.id FROM Answer a
+        WHERE a.answeredBy.id = :uid AND a.status = 'SUCCESS'
+        """, Long.class)
       .setParameter("uid", userId)
       .getResultList();
   }

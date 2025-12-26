@@ -34,16 +34,14 @@ public class UserRepository {
       logger.debug("Persistance d'un nouvel utilisateur : {}", user.getEmail());
       entityManager.persist(user);
       return user;
-    } else {
-      logger.debug("Mise a jour de l'utilisateur ID: {}", user.getId());
-      return entityManager.merge(user);
     }
+    logger.debug("Mise a jour de l'utilisateur ID: {}", user.getId());
+    return entityManager.merge(user);
   }
 
   public List<User> findAll() {
     logger.trace("Requete findAll sur les utilisateurs");
-    return entityManager.createQuery("SELECT u FROM User u", User.class)
-      .getResultList();
+    return entityManager.createQuery("SELECT u FROM User u", User.class).getResultList();
   }
 
   @Transactional

@@ -15,23 +15,22 @@ import java.util.Optional;
 
 @ApplicationScoped
 public class TestCaseRepository {
-  private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(TestCaseRepository.class);
+  private static final Logger logger = LoggerFactory.getLogger(TestCaseRepository.class);
 
   @PersistenceContext(unitName = "aicodementorPU")
   @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par le conteneur (CDI/JPA)
   private EntityManager entityManager;
 
   @Transactional
-  public TestCase save(TestCase tc) {
-    Objects.requireNonNull(tc);
-    if (tc.getId() == null) {
-      logger.debug("Persistance d'un nouveau test pour l'exercice ID: {}", tc.getExercise().getId());
-      entityManager.persist(tc);
-      return tc;
-    } else {
-      logger.debug("Mise a jour du test ID: {}", tc.getId());
-      return entityManager.merge(tc);
+  public TestCase save(TestCase testCase) {
+    Objects.requireNonNull(testCase);
+    if (testCase.getId() == null) {
+      logger.debug("Persistance d'un nouveau test pour l'exercice ID: {}", testCase.getExercise().getId());
+      entityManager.persist(testCase);
+      return testCase;
     }
+    logger.debug("Mise a jour du test ID: {}", testCase.getId());
+    return entityManager.merge(testCase);
   }
 
   @Transactional
@@ -44,14 +43,13 @@ public class TestCaseRepository {
   public Optional<TestCase> findById(Long id) {
     Objects.requireNonNull(id);
     logger.trace("Recherche du test par ID: {}", id);
-    var tc = entityManager.find(TestCase.class, id);
-    return Optional.ofNullable(tc);
+    var testCase = entityManager.find(TestCase.class, id);
+    return Optional.ofNullable(testCase);
   }
 
   public List<TestCase> findAll() {
     logger.trace("Requete findAll sur les tests");
-    return entityManager.createQuery("SELECT e FROM TestCase e", TestCase.class)
-      .getResultList();
+    return entityManager.createQuery("SELECT e FROM TestCase e", TestCase.class).getResultList();
   }
 
   public List<TestCase> findByExercise(Exercise exercise) {
@@ -60,16 +58,5 @@ public class TestCaseRepository {
     return entityManager.createQuery("SELECT t FROM TestCase t WHERE t.exercise = :exercise", TestCase.class)
       .setParameter("exercise", exercise)
       .getResultList();
-  }
-
-  @Transactional
-  public void updateJunitCode(Long id, String newCode) {
-    Objects.requireNonNull(id);
-    Objects.requireNonNull(newCode);
-    entityManager.createQuery("UPDATE TestCase t SET t.junitCode = :code WHERE t.id = :id")
-      .setParameter("code", newCode)
-      .setParameter("id", id)
-      .executeUpdate();
-    logger.debug("Mise a jour executee du code JUnit pour le test ID: {}", id);
   }
 }

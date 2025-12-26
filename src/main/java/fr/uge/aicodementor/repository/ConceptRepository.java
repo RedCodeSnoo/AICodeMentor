@@ -24,9 +24,8 @@ public class ConceptRepository {
     Objects.requireNonNull(name);
     logger.trace("Recherche du concept par nom : {}", name);
     try {
-      return Optional.of(entityManager.createQuery("SELECT c FROM Concept c WHERE c.name = :name", Concept.class)
-        .setParameter("name", name)
-        .getSingleResult());
+      var query = entityManager.createQuery("SELECT c FROM Concept c WHERE c.name = :name", Concept.class);
+      return Optional.of(query.setParameter("name", name).getSingleResult());
     } catch (NoResultException e) {
       return Optional.empty();
     }
@@ -39,9 +38,8 @@ public class ConceptRepository {
       logger.debug("Creation d'un nouveau concept : {}", concept.getName());
       entityManager.persist(concept);
       return concept;
-    } else {
-      logger.debug("Mise a jour du concept ID: {}", concept.getId());
-      return entityManager.merge(concept);
     }
+    logger.debug("Mise a jour du concept ID: {}", concept.getId());
+    return entityManager.merge(concept);
   }
 }
