@@ -22,14 +22,13 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("JAVA")
-@SuppressWarnings("unused") // Justification: Injecté dynamiquement via @Named par CDI
+@SuppressWarnings("unused")
 public class JavaRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(JavaRunner.class);
   private static final String RUNNER_CLASS = "ExerciseRunner";
   private static final long TIMEOUT_SEC = 10;
 
-  // Compilation unique des Regex pour la performance
   private static final Pattern ERROR_PATTERN = Pattern.compile("(?m)^.*?ExerciseRunner\\.java:(\\d+):");
   private static final Pattern METHOD_PATTERN = Pattern.compile("void\\s+(\\w+)\\s*\\(");
 
@@ -218,44 +217,43 @@ public class JavaRunner implements LanguageRunner {
         }
       });
     } catch (IOException ignored) {
-      // Best effort cleanup : on ignore les erreurs globales de suppression
     }
   }
 
   private record GeneratedSource(String content, int lineOffset) {}
   private record RawResult(String name, boolean passed, String msg) {}
 
+  // CORRECTION MAJEURE ICI : .replace("\\r", "") ajouté !
   private static final String MAIN_METHOD_TEMPLATE = """
-      public static void main(String[] args) {
-        java.io.PrintStream originalOut = System.out;
-        try {
-            Launcher launcher = LauncherFactory.create();
-            LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
-                .selectors(DiscoverySelectors.selectClass(%s.class))
-                .build();
-            final List<String> jsonResults = new ArrayList<>();
-            launcher.registerTestExecutionListeners(new TestExecutionListener() {
-                public void executionFinished(TestIdentifier id, TestExecutionResult res) {
-                    if (id.isTest()) {
-                        String name = id.getDisplayName().replace("()", "");
-                        boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;
-                        String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");
-                        if(msg == null) msg = "Erreur null";
-                        String safeMsg = msg.replace("\\"", "\\\\\\"").replace("\\n", " ");
-                        jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}", name, passed, safeMsg));
-                    }
-                }
-            });
-            launcher.execute(request);
-            originalOut.println("###RESULT_START###");
-            originalOut.println("[");
-            originalOut.println(String.join(",", jsonResults));
-            originalOut.println("]");
-            originalOut.println("###RESULT_END###");
-        } catch (Exception e) {
-            e.printStackTrace(originalOut);
-            System.exit(1);
-        }
-      }
-    """;
+      public static void main(String[] args) {%n\
+        java.io.PrintStream originalOut = System.out;%n\
+        try {%n\
+            Launcher launcher = LauncherFactory.create();%n\
+            LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()%n\
+                .selectors(DiscoverySelectors.selectClass(%s.class))%n\
+                .build();%n\
+            final List<String> jsonResults = new ArrayList<>();%n\
+            launcher.registerTestExecutionListeners(new TestExecutionListener() {%n\
+                public void executionFinished(TestIdentifier id, TestExecutionResult res) {%n\
+                    if (id.isTest()) {%n\
+                        String name = id.getDisplayName().replace("()", "");%n\
+                        boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;%n\
+                        String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");%n\
+                        if(msg == null) msg = "Erreur null";%n\
+                        String safeMsg = msg.replace("\\"", "\\\\\\"").replace("\\n", " ").replace("\\r", "");%n\
+                        jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}", name, passed, safeMsg));%n\
+                    }%n\
+                }%n\
+            });%n\
+            launcher.execute(request);%n\
+            originalOut.println("###RESULT_START###");%n\
+            originalOut.println("[");%n\
+            originalOut.println(String.join(",", jsonResults));%n\
+            originalOut.println("]");%n\
+            originalOut.println("###RESULT_END###");%n\
+        } catch (Exception e) {%n\
+            e.printStackTrace(originalOut);%n\
+            System.exit(1);%n\
+        }%n\
+      }%n""";
 }

@@ -23,14 +23,13 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("PYTHON")
-@SuppressWarnings("unused") // Justification: Injecté dynamiquement via @Named par CDI
+@SuppressWarnings("unused")
 public class PythonRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(PythonRunner.class);
   private static final int TIMEOUT_SEC = 5;
   private static final String PYTHON_CMD = System.getProperty("os.name").toLowerCase().contains("win") ? "python" : "python3";
 
-  // Compilation unique des Regex pour la performance
   private static final Pattern ERROR_LINE_PATTERN = Pattern.compile("File \".*?solution\\.py\", line (\\d+)");
   private static final Pattern ERROR_LINE_PATTERN_2 = Pattern.compile("on line (\\d+)");
   private static final Pattern TEST_METHOD_PATTERN = Pattern.compile("def\\s+(test_[a-zA-Z0-9_]+)\\s*\\(");

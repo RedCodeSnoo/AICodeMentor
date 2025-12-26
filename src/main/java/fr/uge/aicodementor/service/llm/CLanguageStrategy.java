@@ -5,7 +5,9 @@ import fr.uge.aicodementor.service.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -17,111 +19,76 @@ public class CLanguageStrategy implements
   ModificationPromptProvider,
   CodeCleaner {
 
+  private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("(\\w+)\\s*\\(");
   private static final String C_CONTEXT = """
-    CONTEXT - EXECUTION ENVIRONMENT:
-    GCC Compiler (Linux/Standard C11).
-    Standard libraries (<stdio.h>, <stdlib.h>, <string.h>, <math.h>, <stdbool.h>, <ctype.h>) are implicitly included.
-    
-    MANDATORY RULES:
-    1. SYNTAX: Standard C99 or C11.
-    2. DATA STRUCTURES: 
-       - ALWAYS use 'typedef' for structs.
-       - CRITICAL: The Solution Code MUST contain the struct definition (typedef struct ...) at the very top.
-       - CHECK STRUCT FIELDS: Use the EXACT names from the solution (e.g. 'data' vs 'value', 'next' vs 'link').
-    3. ASSERTIONS:
-       - Use 'assert_eq(actual, expected)' (Polymorphic macro).
-       - Supported types: int, long, double, char* (string), AND POINTERS (Node*).
-       - FOR STRUCTS: Verify pointers (head, next) OR primitive fields (data). Do NOT compare full structs by value.
-    4. OUTPUT: RAW CODE ONLY. No Markdown. No 'main'.
+    CONTEXT - EXECUTION ENVIRONMENT:%n\
+    GCC Compiler (Linux/Standard C11).%n\
+    Standard libraries (<stdio.h>, <stdlib.h>, <string.h>, <math.h>, <stdbool.h>, <ctype.h>) are implicitly included.%n\
+    %n\
+    MANDATORY RULES:%n\
+    1. SYNTAX: Standard C99 or C11.%n\
+    2. DATA STRUCTURES:%n\
+       - ALWAYS use 'typedef' for structs.%n\
+       - CRITICAL: The Solution Code MUST contain the struct definition (typedef struct ...) at the very top.%n\
+       - CHECK STRUCT FIELDS: Use the EXACT names from the solution (e.g. 'data' vs 'value', 'next' vs 'link').%n\
+    3. ASSERTIONS:%n\
+       - Use 'assert_eq(actual, expected)' (Polymorphic macro).%n\
+       - Supported types: int, long, double, char* (string), AND POINTERS (Node*).%n\
+       - FOR STRUCTS: Verify pointers (head, next) OR primitive fields (data). Do NOT compare full structs by value.%n\
+    4. OUTPUT: RAW CODE ONLY. No Markdown. No 'main'.%n\
     """;
 
   @Override
   public String getSolutionPrompt() {
-    return C_CONTEXT + """
-      \nTask: Write a COMPLETE C solution implementation.
-      
-      CRITICAL REQUIREMENT:
-      If the function signature uses a custom struct (like Node, List, Product...), YOU MUST DEFINE IT using 'typedef struct' AT THE TOP of the output.
-      
-      Format expected:
-      typedef struct { ... } Name;
-      
-      void functionName(...) {
-         ...
-      }
-      
-      OUTPUT ONLY THE CODE.
-      """;
+    return (C_CONTEXT + """
+      %nTask: Write a COMPLETE C solution implementation.%n\
+      %n\
+      CRITICAL REQUIREMENT:%n\
+      If the function signature uses a custom struct (like Node, List, Product...), YOU MUST DEFINE IT using 'typedef struct' AT THE TOP of the output.%n\
+      %n\
+      Format expected:%n\
+      typedef struct { ... } Name;%n\
+      %n\
+      void functionName(...) {%n\
+         ...%n\
+      }%n\
+      %n\
+      OUTPUT ONLY THE CODE.%n\
+      """).formatted();
   }
 
   @Override
   public String getTestPrompt(String functionName, int count) {
-    return C_CONTEXT + """
-      \nRole: QA Engineer.
-      Task: Write EXACTLY %d C test functions (void) for function '%s'.
-      
-      CRITICAL RULES:
-      1. SCAN the solution code for Struct Field names (e.g. node->val or node->data). USE THE EXACT NAME.
-      2. If testing a Linked List/Struct, allocate memory if needed or use stack variables.
-      3. Format: 
-      void test1() { 
-          // Setup
-          // Call
-          assert_eq(actual, expected); 
-      }
-      OUTPUT ONLY THE FUNCTIONS.
-      """.formatted(count, functionName);
+    Objects.requireNonNull(functionName);
+    return (C_CONTEXT + """
+      %nRole: QA Engineer.%n\
+      Task: Write EXACTLY %d C test functions (void) for function '%s'.%n\
+      %n\
+      CRITICAL RULES:%n\
+      1. SCAN the solution code for Struct Field names (e.g. node->val or node->data). USE THE EXACT NAME.%n\
+      2. If testing a Linked List/Struct, allocate memory if needed or use stack variables.%n\
+      3. Format:%n\
+      void test1() {%n\
+          // Setup%n\
+          // Call%n\
+          assert_eq(actual, expected);%n\
+      }%n\
+      OUTPUT ONLY THE FUNCTIONS.%n\
+      """).formatted(count, functionName);
   }
 
   @Override
-  public ModificationPrompt getModificationPrompt(String type, ExerciseContext ctx, String content, String inst) {
+  public ModificationPrompt getModificationPrompt(String type, ExerciseContext context, String content, String instruction) {
+    Objects.requireNonNull(type);
+    Objects.requireNonNull(context);
+    Objects.requireNonNull(content);
+    Objects.requireNonNull(instruction);
+
     return switch (type) {
-      case "SIGNATURE" -> new ModificationPrompt(
-        "Role: C Architect. Task: Modify function signature. RULE: If a struct is used, the output MUST include the 'typedef struct' definition followed by the function prototype. CRITICAL: OUTPUT BOTH THE STRUCT AND THE PROTOTYPE.",
-        "Current: %s\nCode: %s\nInstruction: %s".formatted(content, ctx.solutionCode(), inst)
-      );
-
-      case "SOLUTION" -> {
-        var tests = String.join("\n// ---\n", ctx.existingTests());
-        var usr = """
-          Signature (includes Struct definition):
-          %s
-          
-          Existing Tests (MUST PASS):
-          %s
-          
-          Current Code:
-          %s
-          
-          Instruction:
-          %s
-          """.formatted(ctx.signature(), tests, content, inst);
-
-        yield new ModificationPrompt(
-          C_CONTEXT + "\nTask: Update C code based on instruction. OUTPUT FULL CODE (Struct Definition + Function Body).",
-          usr
-        );
-      }
-
-      case "TEST" -> new ModificationPrompt(
-        C_CONTEXT + "\nRole: QA Engineer. Task: Modify C test. RULES: 1. Test Ref Solution. 2. Output ONLY function.",
-        formatTestUserPrompt(content, ctx.solutionCode(), ctx.existingTests(), inst)
-      );
-
-      case "ADD_TEST" -> {
-        var name = extractMethodName(ctx.signature());
-        var sys = C_CONTEXT + """
-          \nRole: QA Engineer.
-          Task: Write EXACTLY ONE new C test function for '%s'.
-          CRITICAL: ANALYZE the Solution below for struct field names (data/value/etc).
-          Output ONLY the function (void test_Name() { ... }).
-          """.formatted(name);
-
-        var usr = "Reference Solution:\n%s\n\nExisting Tests:\n%s\n\nInstruction:\n%s".formatted(
-          ctx.solutionCode(), String.join("\n//---\n", ctx.existingTests()), inst);
-        yield new ModificationPrompt(sys, usr);
-      }
-
+      case "SIGNATURE" -> createSignaturePrompt(content, context, instruction);
+      case "SOLUTION" -> createSolutionPrompt(context, content, instruction);
+      case "TEST" -> createTestPrompt(context, content, instruction);
+      case "ADD_TEST" -> createAddTestPrompt(context, instruction);
       default -> throw new IllegalArgumentException("Type non géré en C: " + type);
     };
   }
@@ -129,51 +96,101 @@ public class CLanguageStrategy implements
   @Override
   public String cleanResult(String code, String type) {
     if (code == null) return "";
+    var cleanedCode = code.replaceAll("```(?:c|cpp)?", "").replace("```", "").strip();
 
-    String cleaned = code
-      .replaceAll("```(?:c|cpp)?", "")
-      .replace("```", "")
-      .strip();
+    cleanedCode = cleanedCode.replaceAll("#include\\s+<.*?>", "").trim();
 
-    cleaned = cleaned.replaceAll("#include\\s+<.*?>", "").trim();
-
-    if (cleaned.contains("int main")) {
-      cleaned = cleaned.replaceAll("int\\s+main\\s*\\(.*?\\)\\s*\\{.*", "");
+    if (cleanedCode.contains("int main")) {
+      cleanedCode = cleanedCode.replaceAll("int\\s+main\\s*\\(.*?\\)\\s*\\{.*", "");
     }
 
     if ("SIGNATURE".equals(type) || "SOLUTION".equals(type)) {
-      cleaned = cleaned.replace("...", "/* code */");
+      cleanedCode = cleanedCode.replace("...", "/* code */");
     }
-
-    return cleaned.trim();
+    return cleanedCode.trim();
   }
 
   @Override
   public List<TestCaseDTO> parseTests(String rawCode) {
-    var tests = new ArrayList<TestCaseDTO>();
-    var parts = rawCode.split("void\\s+test");
-    for (int i = 1; i < parts.length; i++) {
-      String body = "void test" + parts[i].trim();
-      tests.add(new TestCaseDTO(body, true));
-    }
-    if (tests.isEmpty() && !rawCode.isBlank()) {
-      tests.add(new TestCaseDTO(rawCode.trim(), true));
+    var safeCode = Objects.requireNonNullElse(rawCode, "").trim();
+    var testParts = safeCode.split("void\\s+test");
+
+    var tests = Arrays.stream(testParts)
+      .skip(1)
+      .map(part -> "void test" + part.trim())
+      .map(testBody -> new TestCaseDTO(testBody, true))
+      .collect(Collectors.toCollection(ArrayList::new));
+
+    if (tests.isEmpty() && !safeCode.isBlank()) {
+      tests.add(new TestCaseDTO(safeCode, true));
     }
     return tests;
   }
 
-  private String formatTestUserPrompt(String target, String sol, List<String> others, String inst) {
-    var otherStr = others.stream()
-      .filter(t -> !t.equals(target))
-      .collect(Collectors.joining("\n// ---\n"));
-    return "Reference Solution:\n%s\n\nOther Existing Tests:\n%s\n\nTest to Modify:\n%s\n\nInstruction:\n%s".formatted(sol, otherStr, target, inst);
+  // --- PRIVATE HELPERS (PROMPTS) ---
+
+  private ModificationPrompt createSignaturePrompt(String content, ExerciseContext context, String instruction) {
+    var systemMessage = "Role: C Architect. Task: Modify function signature. RULE: If a struct is used, the output MUST include the 'typedef struct' definition followed by the function prototype. CRITICAL: OUTPUT BOTH THE STRUCT AND THE PROTOTYPE.";
+    var userMessage = "Current: %s%nCode: %s%nInstruction: %s".formatted(content, context.solutionCode(), instruction);
+    return new ModificationPrompt(systemMessage, userMessage);
   }
 
-  private String extractMethodName(String s) {
-    if (s.contains(";")) {
-      s = s.substring(s.lastIndexOf(";") + 1);
+  private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
+    var testsString = String.join("\n// ---\n", context.existingTests());
+    var userMessage = """
+          Signature (includes Struct definition):%n\
+          %s%n\
+          %n\
+          Existing Tests (MUST PASS):%n\
+          %s%n\
+          %n\
+          Current Code:%n\
+          %s%n\
+          %n\
+          Instruction:%n\
+          %s%n\
+          """.formatted(context.signature(), testsString, content, instruction);
+    return new ModificationPrompt(
+      (C_CONTEXT + "%nTask: Update C code based on instruction. OUTPUT FULL CODE (Struct Definition + Function Body).").formatted(),
+      userMessage
+    );
+  }
+
+  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
+    var systemMessage = (C_CONTEXT + "%nRole: QA Engineer. Task: Modify C test. RULES: 1. Test Ref Solution. 2. Output ONLY function.").formatted();
+    var userMessage = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
+    return new ModificationPrompt(systemMessage, userMessage);
+  }
+
+  private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
+    var methodName = extractMethodName(context.signature());
+    var systemMessage = (C_CONTEXT + """
+          %nRole: QA Engineer.%n\
+          Task: Write EXACTLY ONE new C test function for '%s'.%n\
+          CRITICAL: ANALYZE the Solution below for struct field names (data/value/etc).%n\
+          Output ONLY the function (void test_Name() { ... }).%n\
+          """).formatted(methodName);
+
+    var userMessage = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
+      context.solutionCode(), String.join("\n//---\n", context.existingTests()), instruction);
+    return new ModificationPrompt(systemMessage, userMessage);
+  }
+
+  // --- PRIVATE HELPERS (UTILS) ---
+
+  private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String instruction) {
+    var otherTestsString = otherTests.stream()
+      .filter(test -> !test.equals(target))
+      .collect(Collectors.joining("\n// ---\n"));
+    return "Reference Solution:%n%s%n%nOther Existing Tests:%n%s%n%nTest to Modify:%n%s%n%nInstruction:%n%s".formatted(solution, otherTestsString, target, instruction);
+  }
+
+  private String extractMethodName(String content) {
+    var input = content; // Suppression explicite du null check redondant
+    if (input != null && input.contains(";")) {
+      input = input.substring(input.lastIndexOf(";") + 1);
     }
-    var m = Pattern.compile("(\\w+)\\s*\\(").matcher(s == null ? "" : s);
-    return m.find() ? m.group(1) : "function";
+    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(input, ""));
+    return matcher.find() ? matcher.group(1) : "function";
   }
 }

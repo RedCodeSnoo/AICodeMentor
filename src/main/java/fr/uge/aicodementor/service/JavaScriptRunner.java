@@ -23,13 +23,12 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("JAVASCRIPT")
-@SuppressWarnings("unused") // Justification: Injecté dynamiquement via @Named par CDI
+@SuppressWarnings("unused")
 public class JavaScriptRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(JavaScriptRunner.class);
   private static final int TIMEOUT_SEC = 5;
 
-  // Compilation unique des Regex pour la performance
   private static final Pattern JS_ERROR_PATTERN = Pattern.compile(".*solution\\.js:(\\d+)");
   private static final Pattern FUNC_NAME_PATTERN = Pattern.compile("function\\s+([a-zA-Z0-9_]+)\\s*\\(");
 
@@ -66,8 +65,10 @@ public class JavaScriptRunner implements LanguageRunner {
   }
 
   private SubmissionResultDTO runNodeProcess(Path dir, Path script, List<TestCase> tests, int offset, long studentLines) throws IOException, InterruptedException {
+    Objects.requireNonNull(dir);
     var log = dir.resolve("run.log").toFile();
-    var pb = new ProcessBuilder("node", script.getFileName().toString());
+    // FIX NP_NULL: SpotBugs craint que getFileName() soit null. requireNonNull le sécurise.
+    var pb = new ProcessBuilder("node", Objects.requireNonNull(script.getFileName()).toString());
     pb.directory(dir.toFile());
     pb.redirectErrorStream(true);
     pb.redirectOutput(log);
@@ -76,6 +77,10 @@ public class JavaScriptRunner implements LanguageRunner {
     if (!process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
       process.destroyForcibly();
       return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (boucle infinie ?).", List.of());
+    }
+
+    if (!log.exists()) {
+      return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Pas de log de sortie JS.", List.of());
     }
 
     var output = Files.readString(log.toPath(), StandardCharsets.UTF_8);
@@ -91,7 +96,6 @@ public class JavaScriptRunner implements LanguageRunner {
     sb.append("const assert = require('assert');\nconst results = [];\n\n");
     sb.append("// --- STUDENT CODE ---\n");
 
-    // Offset = Lignes d'entête avant le code étudiant (4 lignes ci-dessus)
     var offset = 4;
 
     sb.append(code).append("\n\n");
@@ -103,6 +107,7 @@ public class JavaScriptRunner implements LanguageRunner {
     tests.stream()
       .map(t -> extractTestMethodName(t.getJunitCode()))
       .filter(name -> !"unknown".equals(name))
+      // FIX VA_FORMAT_STRING: %n utilisé dans la template clean
       .forEach(name -> sb.append(String.format(JS_TEST_CALL_TEMPLATE, name, name, name, name)));
     sb.append(JS_FOOTER);
     return new GeneratedScript(sb.toString(), offset);
@@ -207,12 +212,13 @@ public class JavaScriptRunner implements LanguageRunner {
     }
     """;
 
+  // FIX: %n\ pour le formatage propre
   private static final String JS_TEST_CALL_TEMPLATE = """
-    if (typeof %s === 'function') {
-        runTest('%s', %s);
-    } else {
-        results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });
-    }
+    if (typeof %s === 'function') {%n\
+        runTest('%s', %s);%n\
+    } else {%n\
+        results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });%n\
+    }%n\
     """;
 
   private static final String JS_FOOTER = """

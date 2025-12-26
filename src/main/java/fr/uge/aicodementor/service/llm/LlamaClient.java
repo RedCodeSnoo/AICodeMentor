@@ -27,88 +27,109 @@ public class LlamaClient {
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par MicroProfile Config
   private String modelPath;
 
   private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);
-  private final List<LlamaModel> allModels = new ArrayList<>();
-  private final ReentrantLock lock = new ReentrantLock();
+  private final List<LlamaModel> activeModels = new ArrayList<>();
+  private final ReentrantLock lifecycleLock = new ReentrantLock();
 
   @PostConstruct
   public void init() {
     logger.info("🔥 [LLM] Init pool ({}) : {}", POOL_SIZE, modelPath);
-    LlamaModel.setLogger(LogFormat.TEXT, (lvl, msg) -> {
-      if ("ERROR".equals(lvl.name()) || "WARN".equals(lvl.name())) {
-        logger.warn("LLAMA: {}", msg.trim());
+    LlamaModel.setLogger(LogFormat.TEXT, (level, message) -> {
+      if ("ERROR".equals(level.name()) || "WARN".equals(level.name())) {
+        logger.warn("LLAMA: {}", message.trim());
       }
     });
 
     for (var i = 0; i < POOL_SIZE; i++) {
-      createAndAddModel(i);
+      createAndRegisterModel(i);
     }
   }
 
-  private void createAndAddModel(int index) {
+  private void createAndRegisterModel(int index) {
     try {
-      var m = new LlamaModel(new ModelParameters().setModel(modelPath).setGpuLayers(999));
-      pool.add(m);
-      allModels.add(m);
-      logger.info("✅ Instance {} (GPU).", (index + 1));
-    } catch (Exception e) {
-      logger.warn("⚠️ CPU fallback pour instance {}", (index + 1));
-      pool.add(new LlamaModel(new ModelParameters().setModel(modelPath).setGpuLayers(0)));
-      allModels.add(pool.peek());
+      var parameters = new ModelParameters().setModel(modelPath).setGpuLayers(999);
+      var model = new LlamaModel(parameters);
+      pool.add(model);
+      activeModels.add(model);
+      logger.info("✅ Instance {} chargée (Mode GPU).", (index + 1));
+    } catch (RuntimeException e) {
+      logger.warn("⚠️ Echec GPU pour instance {}. Tentative CPU...", (index + 1));
+      createCpuFallback(index);
+    }
+  }
+
+  private void createCpuFallback(int index) {
+    try {
+      var parameters = new ModelParameters().setModel(modelPath).setGpuLayers(0);
+      var model = new LlamaModel(parameters);
+      pool.add(model);
+      activeModels.add(model);
+      logger.info("✅ Instance {} chargée (Mode CPU).", (index + 1));
+    } catch (RuntimeException e) {
+      logger.error("❌ Echec critique chargement instance {}", (index + 1), e);
+      throw new IllegalStateException("Impossible de charger le modèle LLM", e);
     }
   }
 
   @PreDestroy
   public void destroy() {
-    lock.lock();
+    lifecycleLock.lock();
     try {
-      if (allModels.isEmpty()) return;
-      logger.info("🛑 Arrêt LLM...");
-      allModels.forEach(LlamaModel::close);
-      allModels.clear();
+      if (activeModels.isEmpty()) return;
+      logger.info("🛑 Arrêt du service LLM...");
+      activeModels.forEach(LlamaModel::close);
+      activeModels.clear();
       pool.clear();
     } finally {
-      lock.unlock();
+      lifecycleLock.unlock();
     }
   }
 
   public String generate(String systemPrompt, String userPrompt, int maxTokens, float temperature) {
-    var fullPrompt = buildPrompt(systemPrompt, userPrompt);
-    try {
-      return queryDirect(fullPrompt, maxTokens, temperature, null);
-    } catch (Exception e) {
-      throw new RuntimeException("Erreur génération LLM", e);
-    }
+    var formattedPrompt = formatChatPrompt(systemPrompt, userPrompt);
+    return executeInference(formattedPrompt, maxTokens, temperature, null);
   }
 
   public void stream(String systemPrompt, String userPrompt, Consumer<String> onToken) {
-    var fullPrompt = buildPrompt(systemPrompt, userPrompt);
-    try {
-      queryDirect(fullPrompt, 4096, 0.4f, onToken);
-    } catch (Exception e) {
-      throw new RuntimeException("Erreur streaming LLM", e);
-    }
+    var formattedPrompt = formatChatPrompt(systemPrompt, userPrompt);
+    executeInference(formattedPrompt, 4096, 0.4f, onToken);
   }
 
-  private String buildPrompt(String sys, String usr) {
-    return String.format("<|im_start|>system\n%s<|im_end|>\n<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n", sys, usr);
+  private String formatChatPrompt(String systemPrompt, String userPrompt) {
+    return String.format("<|im_start|>system%n%s<|im_end|>%n<|im_start|>user%n%s<|im_end|>%n<|im_start|>assistant%n", systemPrompt, userPrompt);
   }
 
-  private String queryDirect(String prompt, int max, float temp, Consumer<String> onToken) throws Exception {
-    var m = pool.take();
-    var fullResponse = new StringBuilder();
+  private String executeInference(String prompt, int maxTokens, float temperature, Consumer<String> tokenCallback) {
+    LlamaModel model = null;
     try {
-      var params = new InferenceParameters(prompt).setNPredict(max).setTemperature(temp);
-      for (var output : m.generate(params)) {
-        var text = output.toString();
-        if (onToken != null) onToken.accept(text);
-        fullResponse.append(text);
-      }
-      return fullResponse.toString();
+      model = pool.take();
+      return runModelGeneration(model, prompt, maxTokens, temperature, tokenCallback);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interruption pendant l'attente d'un modèle LLM", e);
     } finally {
-      if (!pool.offer(m)) logger.warn("⚠️ Pool overflow");
+      if (model != null && !pool.offer(model)) {
+        logger.warn("⚠️ Erreur : Impossible de remettre le modèle dans le pool (Overflow)");
+      }
     }
+  }
+
+  private String runModelGeneration(LlamaModel model, String prompt, int maxTokens, float temperature, Consumer<String> callback) {
+    var responseBuilder = new StringBuilder();
+    var inferenceParams = new InferenceParameters(prompt)
+      .setNPredict(maxTokens)
+      .setTemperature(temperature);
+
+    for (var output : model.generate(inferenceParams)) {
+      var tokenText = output.toString();
+      if (callback != null) {
+        callback.accept(tokenText);
+      }
+      responseBuilder.append(tokenText);
+    }
+    return responseBuilder.toString();
   }
 }

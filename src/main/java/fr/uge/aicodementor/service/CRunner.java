@@ -23,13 +23,12 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("C")
-@SuppressWarnings("unused") // Justification: Injecté dynamiquement via @Named par CDI
+@SuppressWarnings("unused")
 public class CRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(CRunner.class);
   private static final int TIMEOUT_SEC = 5;
 
-  // Compilation unique des Regex pour la performance
   private static final Pattern GCC_ERROR_PATTERN = Pattern.compile(".*solution\\.c:(\\d+):(\\d+):\\s*(.*)");
   private static final Pattern FUNC_NAME_PATTERN = Pattern.compile("void\\s+([a-zA-Z0-9_]+)\\s*\\(");
 
@@ -212,7 +211,6 @@ public class CRunner implements LanguageRunner {
   private record GeneratedScript(String content, int lineOffset) {}
   private record RawResult(String name, boolean passed, String msg) {}
 
-
   private static final String C_HEADERS = """
     #include <stdio.h>
     #include <stdlib.h>
@@ -224,6 +222,7 @@ public class CRunner implements LanguageRunner {
 
     """;
 
+  // MODIFICATION MAJEURE ICI DANS LE PRINT_ESCAPED
   private static final String HARNESS_CODE = """
       int current_passed = 1; char current_msg[512];
       void my_assert_fail(const char* expr) { current_passed = 0; snprintf(current_msg, 512, "Assertion failed: %s", expr); }
@@ -241,11 +240,21 @@ public class CRunner implements LanguageRunner {
       )(act, __VA_ARGS__); if(!current_passed) return;
       
       #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
-      void print_escaped(const char* s) { while(*s) { if(*s=='"') printf("\\\\\\\""); else putchar(*s); s++; } }
+      
+      // FIX JSON: Echappement manuel des caractères interdits en JSON (", \\n, \\r)
+      void print_escaped(const char* s) {
+          while(*s) {
+              if(*s == '"') printf("\\\\\\\"");
+              else if(*s == '\\n') printf(" "); // Remplace saut de ligne par espace
+              else if(*s == '\\r') ;          // Ignore retour chariot
+              else putchar(*s);
+              s++;
+          }
+      }
       """;
 
   private static final String MAIN_TEST_BLOCK_TEMPLATE =
     "{ current_passed=1; strcpy(current_msg,\"OK\"); %s(); " +
       "printf(\"{\\\"name\\\":\\\"%s\\\", \\\"passed\\\":%%s, \\\"msg\\\":\\\"\", current_passed?\"true\":\"false\"); " +
-      "print_escaped(current_msg); printf(\"\\\"}\"); }\n";
+      "print_escaped(current_msg); printf(\"\\\"}\"); }%n";
 }
