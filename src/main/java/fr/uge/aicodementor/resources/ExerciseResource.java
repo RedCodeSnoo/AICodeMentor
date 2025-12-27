@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -36,10 +38,13 @@ import java.util.function.Consumer;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Exercises", description = "Gestion des exercices de code")
+// Justification: Classe injectée via CDI et utilisée par le framework JAX-RS
 @SuppressWarnings("unused")
 public class ExerciseResource {
 
   private static final Logger logger = LoggerFactory.getLogger(ExerciseResource.class);
+  private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
+
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Inject private ExerciseRepository exerciseRepository;
@@ -60,11 +65,11 @@ public class ExerciseResource {
   @POST
   @Operation(summary = "Génère un exercice complet (One-shot)")
   @APIResponse(responseCode = "201", description = "Exercice créé", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
-  public Response createExercise(CreateExercisePromptDTO dto) {
-    Objects.requireNonNull(dto);
-    logger.info("Lancement génération One-Shot: {}", dto.prompt());
-    var result = exerciseGenerator.generateExercise(dto.prompt(), dto.language());
-    var savedDto = self.doTransactionalSave(dto.teacherId(), result);
+  public Response createExercise(CreateExercisePromptDTO promptDTO) {
+    Objects.requireNonNull(promptDTO);
+    logger.info("Lancement génération One-Shot: {}", promptDTO.prompt());
+    var result = exerciseGenerator.generateExercise(promptDTO.prompt(), promptDTO.language());
+    var savedDto = self.doTransactionalSave(promptDTO.teacherId(), result);
     return Response.status(Response.Status.CREATED).entity(savedDto).build();
   }
 
@@ -73,75 +78,102 @@ public class ExerciseResource {
   @Produces(MediaType.TEXT_PLAIN)
   @Operation(summary = "Génère un exercice en Streaming")
   @APIResponse(responseCode = "200", description = "Flux de tokens texte")
-  public Response generateExerciseStream(CreateExercisePromptDTO dto) {
-    Objects.requireNonNull(dto);
-    logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", dto.teacherId(), dto.language());
+  public Response generateExerciseStream(CreateExercisePromptDTO promptDTO) {
+    Objects.requireNonNull(promptDTO);
+    logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", promptDTO.teacherId(), promptDTO.language());
 
     StreamingOutput stream = output -> {
       try {
         writeToStream(output, ">>> CONNEXION ÉTABLIE\n" + " ".repeat(8192));
-
-        processStreamingGeneration(output, dto);
-
-      } catch (UncheckedIOException e) {
-        handleStreamingError(output, e.getCause());
-      } catch (RuntimeException e) {
-        logger.error("Erreur inattendue pendant le streaming", e);
-        writeSafeError(output, e.getMessage());
+        processStreamingGeneration(output, promptDTO);
+      } catch (UncheckedIOException ioException) {
+        handleStreamingError(output, ioException.getCause());
+      } catch (ExerciseGenerationException generationError) {
+        handleGenerationError(output, "Erreur de génération", generationError);
+      } catch (PersistenceException persistenceError) {
+        handleGenerationError(output, "Erreur de persistance", persistenceError);
       }
     };
-
     return Response.ok(stream).build();
   }
 
-  private void processStreamingGeneration(OutputStream output, CreateExercisePromptDTO dto) {
+  private void processStreamingGeneration(OutputStream output, CreateExercisePromptDTO promptDTO) {
     var buffers = new GenerationBuffers();
 
-    streamStep(output, "SKELETON", token ->
-      llmStreamer.stream(GenerationStep.SKELETON, dto.prompt(), dto.language(), token), buffers.json);
+    try {
+      streamStep(output, "SKELETON", token ->
+        llmStreamer.stream(GenerationStep.SKELETON, promptDTO.prompt(), promptDTO.language(), token), buffers.json);
 
-    streamStep(output, "SOLUTION", token ->
-      llmStreamer.stream(GenerationStep.SOLUTION, buffers.json.toString(), dto.language(), token), buffers.sol);
+      var cleanJson = extractAndValidateJson(buffers.json.toString());
 
-    streamStep(output, "TEST", token ->
-      llmStreamer.stream(GenerationStep.TESTS, buffers.json.toString(), dto.language(), token), buffers.test);
+      streamStep(output, "SOLUTION", token ->
+        llmStreamer.stream(GenerationStep.SOLUTION, cleanJson, promptDTO.language(), token), buffers.sol);
 
-    var finalResult = exerciseAssembler.assemble(buffers.json.toString(), buffers.sol.toString(), buffers.test.toString());
-    var savedDto = self.doTransactionalSave(dto.teacherId(), finalResult);
+      streamStep(output, "TEST", token ->
+        llmStreamer.stream(GenerationStep.TESTS, cleanJson, promptDTO.language(), token), buffers.test);
 
-    writeToStream(output, "\n[STEP]DONE:" + savedDto.id() + "\n");
+      writeToStream(output, "\n>>> ASSEMBLAGE ET SAUVEGARDE...\n");
+      var finalResult = exerciseAssembler.assemble(cleanJson, buffers.sol.toString(), buffers.test.toString());
+
+      if (finalResult == null) {
+        throw new ExerciseGenerationException("L'assemblage a échoué (résultat null).");
+      }
+
+      var savedDto = self.doTransactionalSave(promptDTO.teacherId(), finalResult);
+      logger.info("Sauvegarde réussie (ID: {}).", savedDto.id());
+      writeToStream(output, "\n[STEP]DONE:" + savedDto.id() + "\n");
+
+    } catch (ExerciseGenerationException generationError) {
+      logger.error("Erreur lors de la génération", generationError);
+      writeSafeError(output, "Erreur génération: " + generationError.getMessage());
+      writeFailedSignal(output);
+      throw generationError;
+    } catch (PersistenceException persistenceError) {
+      logger.error("Erreur lors de la persistance", persistenceError);
+      writeSafeError(output, "Erreur BD: " + persistenceError.getMessage());
+      writeFailedSignal(output);
+      throw new RuntimeException("Persistance échouée", persistenceError);
+    }
   }
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
   public ExerciseResponseDTO doTransactionalSave(Long teacherId, LLMGenerationResultDTO result) {
-    var creator = userRepository.findById(teacherId)
-      .orElseThrow(() -> new NotFoundException("Prof introuvable"));
+    Objects.requireNonNull(teacherId, "TeacherID ne peut pas être null");
+    Objects.requireNonNull(result, "Le résultat de génération ne peut pas être null");
 
-    var lang = parseLanguage(result.language());
-    var diff = parseDifficulty(result.difficulty());
+    var creator = userRepository.findById(teacherId)
+      .orElseThrow(() -> new NotFoundException("Professeur introuvable avec l'ID : " + teacherId));
+
+    if (result.title() == null || result.title().isBlank()) {
+      throw new IllegalArgumentException("Le titre généré est invalide.");
+    }
+
+    var language = parseLanguage(result.language());
+    var difficulty = parseDifficulty(result.difficulty());
 
     logger.info("Transaction active: Sauvegarde exercice '{}'", result.title());
 
-    var newEx = new Exercise(
-      result.title(), result.description(), diff, lang,
+    var newExercise = new Exercise(
+      result.title(), result.description(), difficulty, language,
       result.functionSignature(), result.solutionCode(), creator
     );
 
-    saveConcepts(newEx, result.concepts());
-    var saved = exerciseRepository.save(newEx);
-    saveTestCases(saved, result.testCases());
-    return ExerciseResponseDTO.fromEntity(saved);
+    saveConcepts(newExercise, result.concepts());
+    var savedExercise = exerciseRepository.save(newExercise);
+    saveTestCases(savedExercise, result.testCases());
+
+    return ExerciseResponseDTO.fromEntity(savedExercise);
   }
 
   @POST
   @Path("/{id}/verify")
   @Operation(summary = "Vérifie une solution étudiante")
-  public Response verifySolution(@PathParam("id") Long id, VerifyRequestDTO dto) {
+  public Response verifySolution(@PathParam("id") Long id, VerifyRequestDTO verifyDTO) {
     Objects.requireNonNull(id);
-    Objects.requireNonNull(dto);
+    Objects.requireNonNull(verifyDTO);
     var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
-    var tempTests = createTempTestCases(dto.testCodes(), exercise);
-    var result = testExecutionService.executeCode(dto.solutionCode(), tempTests);
+    var tempTests = createTempTestCases(verifyDTO.testCodes(), exercise);
+    var result = testExecutionService.executeCode(verifyDTO.solutionCode(), tempTests);
     return Response.ok(result).build();
   }
 
@@ -149,52 +181,67 @@ public class ExerciseResource {
   @Path("/{id}/refine")
   @Transactional
   @Operation(summary = "Raffine une partie de l'exercice via LLM")
-  public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO dto) {
+  public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO refineDTO) {
     Objects.requireNonNull(id);
-    var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
-    var context = buildRefineContext(ex, dto);
-    var contentToRefine = determineContentToRefine(ex, dto);
+    Objects.requireNonNull(refineDTO);
+    var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
 
-    var result = exerciseRefiner.modifyExercise(dto.targetType(), dto.instruction(), contentToRefine, context);
-    return buildRefineResponse(result, dto.targetType(), ex.getLanguage());
+    var context = buildRefineContext(exercise, refineDTO);
+    var contentToRefine = determineContentToRefine(exercise, refineDTO);
+    var result = exerciseRefiner.modifyExercise(refineDTO.targetType(), refineDTO.instruction(), contentToRefine, context);
+
+    return buildRefineResponse(result, refineDTO.targetType(), exercise.getLanguage());
   }
 
   @POST
   @Path("/{id}/hint")
   @Operation(summary = "Génère un indice contextuel")
-  public String getHint(@PathParam("id") Long id, HintRequestDTO request) {
+  public String getHint(@PathParam("id") Long id, HintRequestDTO hintRequest) {
     Objects.requireNonNull(id);
-    var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
-    var cached = findCachedHint(id, request.userId(), request.testCaseId());
-    if (cached != null) return cached;
+    Objects.requireNonNull(hintRequest);
+    var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
 
-    var hint = hintProvider.generateHint(ex.getDescription(), ex.getSolutionCode(), request.studentCode(), request.failingTestCode(), request.errorMessage());
-    saveHintIfPossible(id, request.userId(), request.testCaseId(), hint);
+    var cachedHint = findCachedHint(id, hintRequest.userId(), hintRequest.testCaseId());
+    if (cachedHint != null) return cachedHint;
+
+    var hint = hintProvider.generateHint(exercise.getDescription(), exercise.getSolutionCode(),
+      hintRequest.studentCode(), hintRequest.failingTestCode(), hintRequest.errorMessage());
+
+    saveHintIfPossible(id, hintRequest.userId(), hintRequest.testCaseId(), hint);
     return hint;
   }
 
   @GET
   @Path("/teacher/{teacherId}")
+  @Operation(summary = "Récupère les exercices d'un professeur")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
-    var list = exerciseRepository.findByTeacherId(teacherId).stream().map(ExerciseResponseDTO::fromEntity).toList();
+    Objects.requireNonNull(teacherId);
+    var list = exerciseRepository.findByTeacherId(teacherId).stream()
+      .map(ExerciseResponseDTO::fromEntity).toList();
     return Response.ok(list).build();
   }
 
   @GET
   @Path("/user/{userId}/solved")
+  @Operation(summary = "Récupère les IDs des exercices résolus")
   public Response getSolvedExerciseIds(@PathParam("userId") Long userId) {
+    Objects.requireNonNull(userId);
     return Response.ok(answerRepository.findSolvedExerciseIdsByUser(userId)).build();
   }
 
   @GET
+  @Operation(summary = "Récupère tous les exercices")
   public Response getAllExercises() {
-    var list = exerciseRepository.findAll().stream().map(ExerciseResponseDTO::fromEntity).toList();
+    var list = exerciseRepository.findAll().stream()
+      .map(ExerciseResponseDTO::fromEntity).toList();
     return Response.ok(list).build();
   }
 
   @GET
   @Path("/{id}")
+  @Operation(summary = "Récupère un exercice par ID")
   public Response getById(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     return exerciseRepository.findById(id)
       .map(ExerciseResponseDTO::fromEntity)
       .map(dto -> Response.ok(dto).build())
@@ -204,7 +251,9 @@ public class ExerciseResource {
   @DELETE
   @Path("/{id}")
   @Transactional
+  @Operation(summary = "Supprime un exercice")
   public Response deleteExercise(@PathParam("id") Long id) {
+    Objects.requireNonNull(id);
     exerciseRepository.delete(id);
     return Response.noContent().build();
   }
@@ -212,20 +261,27 @@ public class ExerciseResource {
   @PUT
   @Path("/{id}")
   @Transactional
-  public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO dto) {
-    var ex = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
-    ex.updateContent(dto.title(), dto.description(), dto.difficulty(), dto.language(), dto.functionSignature(), dto.solutionCode());
-    ex.setPublished(dto.published());
-    saveConcepts(ex, dto.concepts());
-    ex.clearTestCases();
-    saveTestCasesFromDto(ex, dto.testCases());
-    return Response.ok(ExerciseResponseDTO.fromEntity(ex)).build();
+  @Operation(summary = "Met à jour un exercice existant")
+  public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO updateDTO) {
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(updateDTO);
+
+    var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
+    exercise.updateContent(updateDTO.title(), updateDTO.description(), updateDTO.difficulty(),
+      updateDTO.language(), updateDTO.functionSignature(), updateDTO.solutionCode());
+    exercise.setPublished(updateDTO.published());
+
+    saveConcepts(exercise, updateDTO.concepts());
+    exercise.clearTestCases();
+    saveTestCasesFromDto(exercise, updateDTO.testCases());
+    return Response.ok(ExerciseResponseDTO.fromEntity(exercise)).build();
   }
 
-  // --- Private Utilities : Streaming ---
+  // --- Private Utilities: Streaming ---
 
   private void streamStep(OutputStream output, String label, Consumer<Consumer<String>> generatorCall, StringBuilder buffer) {
-    writeToStream(output, "\n\n>>> GÉNÉRATION " + label + "...\n");
+    var timestamp = LocalTime.now().format(TIME_FORMATTER);
+    writeToStream(output, String.format("%n%n[%s] >>> GÉNÉRATION %s...%n", timestamp, label));
     generatorCall.accept(token -> {
       buffer.append(token);
       writeToStream(output, token);
@@ -236,16 +292,56 @@ public class ExerciseResource {
     try {
       os.write(data.getBytes(StandardCharsets.UTF_8));
       os.flush();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+    } catch (IOException ioException) {
+      throw new UncheckedIOException(ioException);
     }
+  }
+
+  private String extractAndValidateJson(String input) {
+    if (input == null || input.isBlank()) {
+      throw new ExerciseGenerationException("Le LLM a retourné un contenu vide.");
+    }
+
+    var extracted = extractJsonContent(input);
+    if (extracted.isBlank() || extracted.equals("{}")) {
+      throw new ExerciseGenerationException("Le JSON extrait est invalide ou vide.");
+    }
+    return extracted;
+  }
+
+  private String extractJsonContent(String input) {
+    var jsonStart = input.indexOf("{");
+    var jsonEnd = input.lastIndexOf("}");
+
+    if (isValidJsonBounds(jsonStart, jsonEnd)) {
+      return input.substring(jsonStart, jsonEnd + 1);
+    }
+    return removeJsonMarkdown(input);
+  }
+
+  private boolean isValidJsonBounds(int start, int end) {
+    return start >= 0 && end > start;
+  }
+
+  private String removeJsonMarkdown(String input) {
+    return input.replaceAll("```json", "").replaceAll("```", "").trim();
   }
 
   private void writeSafeError(OutputStream os, String msg) {
     try {
       os.write(("\n[ERROR] " + msg + "\n").getBytes(StandardCharsets.UTF_8));
       os.flush();
-    } catch (IOException ignored) {}
+    } catch (IOException ioException) {
+      logger.trace("Impossible d'écrire l'erreur dans le flux", ioException);
+    }
+  }
+
+  private void writeFailedSignal(OutputStream output) {
+    try {
+      writeToStream(output, "\n[STEP]FAILED\n");
+    } catch (UncheckedIOException ioException) {
+      logger.warn("Client déconnecté, impossible d'écrire FAILED");
+    }
   }
 
   private void handleStreamingError(OutputStream output, Throwable e) {
@@ -257,10 +353,18 @@ public class ExerciseResource {
     }
   }
 
+  private void handleGenerationError(OutputStream output, String errorType, Exception error) {
+    logger.error("❌ {} : {}", errorType, error.getMessage());
+    writeSafeError(output, errorType + ": " + error.getMessage());
+    writeFailedSignal(output);
+  }
+
   private boolean isClientDisconnect(Throwable e) {
     while (e != null) {
       var msg = e.getMessage();
-      if (msg != null && (msg.toLowerCase().contains("broken pipe") || msg.contains("connection reset") || msg.contains("stream closed"))) {
+      if (msg != null && (msg.toLowerCase().contains("broken pipe")
+        || msg.toLowerCase().contains("connection reset")
+        || msg.toLowerCase().contains("stream closed"))) {
         return true;
       }
       e = e.getCause();
@@ -268,80 +372,91 @@ public class ExerciseResource {
     return false;
   }
 
-  // --- Private Utilities : Persistence ---
+  // --- Private Utilities: Logic & Persistence ---
 
   private Concept tryCreateConcept(String name) {
     try {
       return conceptRepository.save(new Concept(name));
-    } catch (PersistenceException e) {
-      return conceptRepository.findByName(name).orElseThrow();
+    } catch (PersistenceException persistenceError) {
+      return conceptRepository.findByName(name).orElseThrow(() ->
+        new PersistenceException("Impossible de créer ou retrouver le concept: " + name, persistenceError));
     }
   }
 
   private record TestCaseData(String code, boolean visible) {}
 
-  private void saveTestCases(Exercise ex, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
+  private void saveTestCases(Exercise exercise, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
+    if (tests == null) return;
     var data = tests.stream().map(t -> new TestCaseData(t.junitCode(), t.visible())).toList();
-    saveTestCasesInternal(ex, data);
+    saveTestCasesInternal(exercise, data);
   }
 
-  private void saveTestCasesFromDto(Exercise ex, List<UpdateExerciseDTO.TestCaseDTO> tests) {
+  private void saveTestCasesFromDto(Exercise exercise, List<UpdateExerciseDTO.TestCaseDTO> tests) {
+    if (tests == null) return;
     var data = tests.stream().map(t -> new TestCaseData(t.junitCode(), t.visible())).toList();
-    saveTestCasesInternal(ex, data);
+    saveTestCasesInternal(exercise, data);
   }
 
-  private void saveTestCasesInternal(Exercise ex, List<TestCaseData> tests) {
-    var i = 1;
-    for (var t : tests) {
-      testCaseRepository.save(new TestCase(t.code(), i++, t.visible(), ex));
+  private void saveTestCasesInternal(Exercise exercise, List<TestCaseData> tests) {
+    var index = 1;
+    for (var testCaseData : tests) {
+      testCaseRepository.save(new TestCase(testCaseData.code(), index++, testCaseData.visible(), exercise));
     }
   }
 
-  private void saveConcepts(Exercise ex, List<String> concepts) {
-    ex.clearConcepts();
-    for (var n : concepts) {
-      if (n.isBlank()) continue;
-      ex.addConcept(conceptRepository.findByName(n).orElseGet(() -> tryCreateConcept(n)));
+  private void saveConcepts(Exercise exercise, List<String> concepts) {
+    exercise.clearConcepts();
+    if (concepts == null) return;
+
+    for (var conceptName : concepts) {
+      if (conceptName == null || conceptName.isBlank()) continue;
+      exercise.addConcept(conceptRepository.findByName(conceptName).orElseGet(() -> tryCreateConcept(conceptName)));
     }
   }
-
-  // --- Private Utilities : Logic ---
 
   private Language parseLanguage(String langStr) {
+    if (langStr == null) return Language.JAVA;
     try {
       return Language.valueOf(langStr.toUpperCase());
-    } catch (IllegalArgumentException | NullPointerException e) {
+    } catch (IllegalArgumentException illegalArgException) {
+      logger.debug("Langue inconnue '{}', utilisation du défaut JAVA", langStr);
       return Language.JAVA;
     }
   }
 
   private Difficulty parseDifficulty(String diffStr) {
+    if (diffStr == null) return Difficulty.L1;
     try {
       return Difficulty.valueOf(diffStr.toUpperCase().trim());
-    } catch (IllegalArgumentException | NullPointerException e) {
+    } catch (IllegalArgumentException illegalArgException) {
+      logger.debug("Difficulté inconnue '{}', utilisation du défaut L1", diffStr);
       return Difficulty.L1;
     }
   }
 
-  private ExerciseContext buildRefineContext(Exercise ex, RefineRequestDTO dto) {
-    var sol = dto.contextSolution() != null ? dto.contextSolution() : ex.getSolutionCode();
-    var sig = dto.contextSignature() != null ? dto.contextSignature() : ex.getFunctionSignature();
-    var desc = dto.contextDescription() != null ? dto.contextDescription() : ex.getDescription();
-    var existingTests = ex.getTestCases().stream().map(TestCase::getJunitCode).toList();
-    return new ExerciseContext(desc, sig, sol, existingTests, ex.getLanguage());
+  private ExerciseContext buildRefineContext(Exercise exercise, RefineRequestDTO dto) {
+    var solution = (dto.contextSolution() != null) ? dto.contextSolution() : exercise.getSolutionCode();
+    var signature = (dto.contextSignature() != null) ? dto.contextSignature() : exercise.getFunctionSignature();
+    var description = (dto.contextDescription() != null) ? dto.contextDescription() : exercise.getDescription();
+
+    var existingTests = exercise.getTestCases().stream()
+      .map(TestCase::getJunitCode)
+      .toList();
+
+    return new ExerciseContext(description, signature, solution, existingTests, exercise.getLanguage());
   }
 
-  private String determineContentToRefine(Exercise ex, RefineRequestDTO dto) {
-    if ("REGENERATE_TESTS".equals(dto.targetType())) return ex.getSolutionCode();
+  private String determineContentToRefine(Exercise exercise, RefineRequestDTO dto) {
+    if ("REGENERATE_TESTS".equals(dto.targetType())) return exercise.getSolutionCode();
     if (dto.currentContent() != null && !dto.currentContent().isBlank()) return dto.currentContent();
     if ("TEST".equals(dto.targetType()) && dto.targetId() != null) {
       return testCaseRepository.findById(dto.targetId()).map(TestCase::getJunitCode).orElse("");
     }
     return switch (dto.targetType()) {
-      case "TITLE" -> ex.getTitle();
-      case "DESCRIPTION" -> ex.getDescription();
-      case "SIGNATURE" -> ex.getFunctionSignature();
-      case "SOLUTION" -> ex.getSolutionCode();
+      case "TITLE" -> exercise.getTitle();
+      case "DESCRIPTION" -> exercise.getDescription();
+      case "SIGNATURE" -> exercise.getFunctionSignature();
+      case "SOLUTION" -> exercise.getSolutionCode();
       default -> "";
     };
   }
@@ -351,7 +466,7 @@ public class ExerciseResource {
     if ("REGENERATE_TESTS".equals(targetType)) {
       var tests = strategyFactory.get(lang).parser().parseTests(result);
       var testsArray = mapper.createArrayNode();
-      tests.forEach(t -> testsArray.add(t.junitCode()));
+      tests.forEach(test -> testsArray.add(test.junitCode()));
       jsonRes.set("tests", testsArray);
       jsonRes.put("type", "TEST_LIST");
     } else {
@@ -361,23 +476,27 @@ public class ExerciseResource {
     return Response.ok(jsonRes).build();
   }
 
-  private List<TestCase> createTempTestCases(List<String> codes, Exercise ex) {
-    var l = new ArrayList<TestCase>();
-    var i = 1;
-    if (codes != null) for (var c : codes) l.add(new TestCase(c, i++, true, ex));
-    return l;
+  private List<TestCase> createTempTestCases(List<String> codes, Exercise exercise) {
+    var list = new ArrayList<TestCase>();
+    var index = 1;
+    if (codes != null) {
+      for (var code : codes) {
+        list.add(new TestCase(code, index++, true, exercise));
+      }
+    }
+    return list;
   }
 
-  private String findCachedHint(Long eid, Long uid, Long tcid) {
-    return answerRepository.findLatestByExerciseAndUser(eid, uid)
-      .flatMap(a -> a.getResults().stream().filter(r -> r.getTestCase().getId().equals(tcid)).findFirst())
+  private String findCachedHint(Long exerciseId, Long userId, Long testCaseId) {
+    return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
+      .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
       .filter(r -> r.getHint() != null && !r.getHint().equals("Pas d'indice."))
       .map(AnswerResult::getHint).orElse(null);
   }
 
-  private void saveHintIfPossible(Long eid, Long uid, Long tcid, String hint) {
-    answerRepository.findLatestByExerciseAndUser(eid, uid)
-      .flatMap(a -> a.getResults().stream().filter(r -> r.getTestCase().getId().equals(tcid)).findFirst())
+  private void saveHintIfPossible(Long exerciseId, Long userId, Long testCaseId, String hint) {
+    answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
+      .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
       .ifPresent(r -> answerRepository.saveHint(r.getId(), hint));
   }
 
@@ -385,5 +504,11 @@ public class ExerciseResource {
     final StringBuilder json = new StringBuilder();
     final StringBuilder sol = new StringBuilder();
     final StringBuilder test = new StringBuilder();
+  }
+
+  private static class ExerciseGenerationException extends RuntimeException {
+    public ExerciseGenerationException(String message) {
+      super(message);
+    }
   }
 }

@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import java.util.Objects;
 
@@ -9,7 +10,8 @@ public class AnswerResult {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
-  @SuppressWarnings("unused") // Justification: Champ géré automatiquement par JPA/Hibernate
+  // Justification: Champ géré automatiquement par JPA/Hibernate, non utilisé directement dans le code Java
+  @SuppressWarnings("unused")
   private Long id;
 
   private boolean passed;
@@ -34,10 +36,12 @@ public class AnswerResult {
   public AnswerResult() {
   }
 
+  // Justification: Les entités JPA ne peuvent pas être 'final' (requis pour les proxies Hibernate).
+  @SuppressFBWarnings(value = "CT_CONSTRUCTOR_THROW", justification = "JPA Entity cannot be final; Finalizers are deprecated")
   public AnswerResult(boolean passed, String message, String hint,
                       int executionTimeMs, TestCase testCase, Answer answer) {
     if (executionTimeMs < 0) {
-      throw new IllegalArgumentException("executionTimeMs can't be negative");
+      throw new IllegalArgumentException("executionTimeMs must be positive");
     }
     this.passed = passed;
     this.message = Objects.requireNonNull(message);
@@ -45,9 +49,6 @@ public class AnswerResult {
     this.executionTimeMs = executionTimeMs;
     this.testCase = Objects.requireNonNull(testCase);
     this.answer = Objects.requireNonNull(answer);
-
-    this.answer.internalAddResult(this);
-    this.testCase.internalAddAnswerResult(this);
   }
 
   public Long getId() { return id; }
@@ -57,6 +58,5 @@ public class AnswerResult {
   public int getExecutionTimeMs() { return executionTimeMs; }
 
   public TestCase getTestCase() { return testCase; }
-
   public Answer getAnswer() { return answer; }
 }
