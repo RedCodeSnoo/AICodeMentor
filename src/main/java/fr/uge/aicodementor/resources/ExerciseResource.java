@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.resource;
+package fr.uge.aicodementor.resources;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.*;

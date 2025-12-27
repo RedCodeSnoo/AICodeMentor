@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.resource;
+package fr.uge.aicodementor.resources;
 
 import fr.uge.aicodementor.dto.StudentStatsDTO;
 import fr.uge.aicodementor.repository.AnswerRepository;

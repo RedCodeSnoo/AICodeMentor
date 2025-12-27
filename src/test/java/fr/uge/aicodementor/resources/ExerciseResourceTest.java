@@ -1,0 +1,108 @@
+package fr.uge.aicodementor.resources;
+
+import fr.uge.aicodementor.dto.*;
+import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.repository.*;
+import fr.uge.aicodementor.service.*;
+import fr.uge.aicodementor.config.JacksonConfig;
+import io.helidon.microprofile.tests.junit5.HelidonTest;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.GenericType;
+import jakarta.ws.rs.core.MediaType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@HelidonTest
+public class ExerciseResourceTest {
+
+  @SuppressWarnings("CdiInjectionPointsInspection")
+  @Inject
+  private WebTarget target;
+
+  @Inject
+  private UserRepository userRepository;
+  @Inject
+  private ExerciseRepository exerciseRepository;
+
+  @BeforeEach
+  void setup() {
+    target.register(JacksonConfig.class);
+  }
+
+  @Test
+  void testGetAllExercises() {
+    try (var response = target.path("/api/exercises").request().get()) {
+      assertEquals(200, response.getStatus());
+    }
+  }
+
+  @Test
+  void testGetById() {
+    var prof = new User("prof_id@u.fr", "Jean", "P", Role.TEACHER);
+    userRepository.save(prof);
+    var exo = new Exercise("Titre ID", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
+    exerciseRepository.save(exo);
+
+    try (var response = target.path("/api/exercises/" + exo.getId())
+            .request(MediaType.APPLICATION_JSON)
+            .get()) {
+      assertEquals(200, response.getStatus());
+      var dto = response.readEntity(ExerciseResponseDTO.class);
+      assertEquals("Titre ID", dto.title());
+    }
+  }
+
+  @Test
+  void testGetTeacherExercises() {
+    var prof = new User("prof_teacher@u.fr", "Jean", "P", Role.TEACHER);
+    userRepository.save(prof);
+    var exo = new Exercise("Exo Prof", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
+    exerciseRepository.save(exo);
+
+    try (var response = target.path("/api/exercises/teacher/" + prof.getId())
+            .request(MediaType.APPLICATION_JSON)
+            .get()) {
+      assertEquals(200, response.getStatus());
+      var list = response.readEntity(new GenericType<List<ExerciseResponseDTO>>() {
+      });
+      assertFalse(list.isEmpty());
+    }
+  }
+
+  @Test
+  void testVerifySolution() {
+    var prof = new User("prof_v@u.fr", "J", "P", Role.TEACHER);
+    userRepository.save(prof);
+    var exo = new Exercise("Exo V", "D", Difficulty.L1, Language.JAVA, "s", "s", prof);
+    exerciseRepository.save(exo);
+
+    var verifyDto = new VerifyRequestDTO("code", List.of("test"));
+
+    try (var response = target.path("/api/exercises/" + exo.getId() + "/verify")
+            .request(MediaType.APPLICATION_JSON)
+            .post(Entity.json(verifyDto))) {
+      assertEquals(200, response.getStatus());
+    }
+  }
+
+  @Test
+  void testDeleteExercise() {
+    var prof = new User("prof_del@u.fr", "J", "P", Role.TEACHER);
+    userRepository.save(prof);
+    var exo = new Exercise("To Delete", "D", Difficulty.L1, Language.JAVA, "s", "s", prof);
+    exerciseRepository.save(exo);
+
+    try (var response = target.path("/api/exercises/" + exo.getId())
+            .request()
+            .delete()) {
+      assertEquals(204, response.getStatus());
+      assertTrue(exerciseRepository.findById(exo.getId()).isEmpty());
+    }
+  }
+}
