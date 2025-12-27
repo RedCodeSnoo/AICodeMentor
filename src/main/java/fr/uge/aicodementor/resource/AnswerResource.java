@@ -53,7 +53,7 @@ public class AnswerResource {
 
     attachResults(result, answer);
     answerRepository.save(answer);
-    logger.info("Reponse enregistree pour user: {} sur exercice: {} - Statut: {}", dto.answeredById(), dto.exerciseId(), result.globalStatus());
+    logger.info("Reponse enregistree pour user: {} sur exercice: {} - Status: {}", dto.answeredById(), dto.exerciseId(), result.globalStatus());
     return Response.status(Response.Status.CREATED).entity(result).build();
   }
 
