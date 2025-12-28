@@ -38,6 +38,7 @@ import java.util.function.Consumer;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Exercises", description = "Gestion des exercices de code")
+// Justification: Classe injectée via CDI et utilisée par le framework JAX-RS
 @SuppressWarnings("unused")
 public class ExerciseResource {
 
@@ -76,6 +77,7 @@ public class ExerciseResource {
   @Path("/generate/stream")
   @Produces(MediaType.TEXT_PLAIN)
   @Operation(summary = "Génère un exercice en Streaming")
+  @APIResponse(responseCode = "200", description = "Flux de tokens texte")
   public Response generateExerciseStream(CreateExercisePromptDTO promptDTO) {
     Objects.requireNonNull(promptDTO);
     logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", promptDTO.teacherId(), promptDTO.language());
