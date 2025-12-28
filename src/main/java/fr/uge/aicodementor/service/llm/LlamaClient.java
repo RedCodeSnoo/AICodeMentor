@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 public class LlamaClient {
 
   private static final Logger logger = LoggerFactory.getLogger(LlamaClient.class);
-  private static final int POOL_SIZE = 1;
+  private static final int POOL_SIZE = 2;
   private static final int MAX_RETRIES = 3;
 
   @Inject

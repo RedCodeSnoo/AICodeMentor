@@ -39,6 +39,14 @@ public class UserRepository {
     return entityManager.merge(user);
   }
 
+  public Optional<User> findByEmail(String email) {
+    Objects.requireNonNull(email);
+    return entityManager.createQuery("SELECT u FROM User u WHERE u.email = :email", User.class)
+            .setParameter("email", email)
+            .getResultStream()
+            .findFirst();
+  }
+
   public List<User> findAll() {
     logger.trace("Requete findAll sur les utilisateurs");
     return entityManager.createQuery("SELECT u FROM User u", User.class).getResultList();

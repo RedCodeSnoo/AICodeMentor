@@ -258,7 +258,7 @@ export function ExercisePage() {
           ))}
         </div>
 
-        <div className="box has-background-white-ter mb-5">
+        <div className="box has-background-dark mb-5">
             <h3 className="title is-5">Énoncé</h3>
             <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
                 {exercise.description}

@@ -18,6 +18,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Map;
 import java.util.Objects;
 
 @Path("/users")
@@ -41,6 +42,14 @@ public class UserResource {
   public Response createUser(CreateUserDTO createUserDTO) {
     Objects.requireNonNull(createUserDTO);
     logger.info("Attempting to create user with email: {}", createUserDTO.email());
+
+    if (userRepository.findByEmail(createUserDTO.email()).isPresent()) {
+      logger.warn("Tentative de création de doublon pour l'email: {}", createUserDTO.email());
+
+      return Response.status(Response.Status.CONFLICT)
+              .entity(Map.of("message", "Cet email est déjà associé à un compte."))
+              .build();
+    }
 
     var newUser = new User(
       createUserDTO.email(),
