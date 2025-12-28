@@ -38,7 +38,6 @@ import java.util.function.Consumer;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Exercises", description = "Gestion des exercices de code")
-// Justification: Classe injectée via CDI et utilisée par le framework JAX-RS
 @SuppressWarnings("unused")
 public class ExerciseResource {
 
@@ -77,7 +76,6 @@ public class ExerciseResource {
   @Path("/generate/stream")
   @Produces(MediaType.TEXT_PLAIN)
   @Operation(summary = "Génère un exercice en Streaming")
-  @APIResponse(responseCode = "200", description = "Flux de tokens texte")
   public Response generateExerciseStream(CreateExercisePromptDTO promptDTO) {
     Objects.requireNonNull(promptDTO);
     logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", promptDTO.teacherId(), promptDTO.language());
@@ -112,7 +110,7 @@ public class ExerciseResource {
       streamStep(output, "TEST", token ->
         llmStreamer.stream(GenerationStep.TESTS, cleanJson, promptDTO.language(), token), buffers.test);
 
-      writeToStream(output, "\n>>> ASSEMBLAGE ET SAUVEGARDE...\n");
+      writeToStream(output, "%n>>> ASSEMBLAGE ET SAUVEGARDE...%n");
       var finalResult = exerciseAssembler.assemble(cleanJson, buffers.sol.toString(), buffers.test.toString());
 
       if (finalResult == null) {
@@ -121,7 +119,7 @@ public class ExerciseResource {
 
       var savedDto = self.doTransactionalSave(promptDTO.teacherId(), finalResult);
       logger.info("Sauvegarde réussie (ID: {}).", savedDto.id());
-      writeToStream(output, "\n[STEP]DONE:" + savedDto.id() + "\n");
+      writeToStream(output, "%n[STEP]DONE:" + savedDto.id() + "%n");
 
     } catch (ExerciseGenerationException generationError) {
       logger.error("Erreur lors de la génération", generationError);
@@ -141,28 +139,31 @@ public class ExerciseResource {
     Objects.requireNonNull(teacherId, "TeacherID ne peut pas être null");
     Objects.requireNonNull(result, "Le résultat de génération ne peut pas être null");
 
+    validateExerciseData(result);
     var creator = userRepository.findById(teacherId)
       .orElseThrow(() -> new NotFoundException("Professeur introuvable avec l'ID : " + teacherId));
 
-    if (result.title() == null || result.title().isBlank()) {
-      throw new IllegalArgumentException("Le titre généré est invalide.");
-    }
-
-    var language = parseLanguage(result.language());
-    var difficulty = parseDifficulty(result.difficulty());
-
+    var newExercise = createExerciseEntity(result, creator);
     logger.info("Transaction active: Sauvegarde exercice '{}'", result.title());
-
-    var newExercise = new Exercise(
-      result.title(), result.description(), difficulty, language,
-      result.functionSignature(), result.solutionCode(), creator
-    );
 
     saveConcepts(newExercise, result.concepts());
     var savedExercise = exerciseRepository.save(newExercise);
     saveTestCases(savedExercise, result.testCases());
 
     return ExerciseResponseDTO.fromEntity(savedExercise);
+  }
+
+  private void validateExerciseData(LLMGenerationResultDTO result) {
+    if (result.title() == null || result.title().isBlank()) {
+      throw new IllegalArgumentException("Le titre généré est invalide.");
+    }
+  }
+
+  private Exercise createExerciseEntity(LLMGenerationResultDTO result, User creator) {
+    var language = parseLanguage(result.language());
+    var difficulty = parseDifficulty(result.difficulty());
+    return new Exercise(result.title(), result.description(), difficulty, language,
+      result.functionSignature(), result.solutionCode(), creator);
   }
 
   @POST
@@ -338,7 +339,7 @@ public class ExerciseResource {
 
   private void writeFailedSignal(OutputStream output) {
     try {
-      writeToStream(output, "\n[STEP]FAILED\n");
+      writeToStream(output, "%n[STEP]FAILED%n");
     } catch (UncheckedIOException ioException) {
       logger.warn("Client déconnecté, impossible d'écrire FAILED");
     }
