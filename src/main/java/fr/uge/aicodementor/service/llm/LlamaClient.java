@@ -24,6 +24,7 @@ public class LlamaClient {
 
   private static final Logger logger = LoggerFactory.getLogger(LlamaClient.class);
   private static final int POOL_SIZE = 1;
+  private static final int MAX_RETRIES = 3;
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
@@ -118,18 +119,29 @@ public class LlamaClient {
   }
 
   private String runModelGeneration(LlamaModel model, String prompt, int maxTokens, float temperature, Consumer<String> callback) {
-    var responseBuilder = new StringBuilder();
-    var inferenceParams = new InferenceParameters(prompt)
-      .setNPredict(maxTokens)
-      .setTemperature(temperature);
-
-    for (var output : model.generate(inferenceParams)) {
-      var tokenText = output.toString();
-      if (callback != null) {
-        callback.accept(tokenText);
+    var args = new InferenceParameters(prompt).setNPredict(maxTokens).setTemperature(temperature).setStopStrings("<|im_end|>");
+    RuntimeException lastException = null;
+    for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      if (Thread.currentThread().isInterrupted()) {
+        throw new IllegalStateException("Génération interrompue par le système", new InterruptedException());
       }
-      responseBuilder.append(tokenText);
+      var responseBuilder = new StringBuilder();
+      try {
+        for (var output : model.generate(args)) {
+          var tokenText = output.toString();
+          if (callback != null) callback.accept(tokenText);
+          responseBuilder.append(tokenText);
+        }
+        var result = responseBuilder.toString().trim();
+        if (!result.isEmpty()) {
+          return result;
+        }
+        logger.warn("⚠️ Tentative {}/{} : Réponse vide. Nouvelle tentative...", attempt, MAX_RETRIES);
+      } catch (RuntimeException e) {
+        lastException = e;
+        logger.warn("⚠️ Tentative {}/{} : Erreur technique ({}).", attempt, MAX_RETRIES, e.getMessage());
+      }
     }
-    return responseBuilder.toString();
+    throw new IllegalStateException("Echec LLM après " + MAX_RETRIES + " tentatives. Cause: " + (lastException != null ? lastException.getMessage() : "Réponse vide"), lastException);
   }
 }

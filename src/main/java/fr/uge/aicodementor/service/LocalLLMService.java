@@ -219,14 +219,22 @@ public class LocalLLMService implements
   // --- PRIVATE HELPERS (Utils) ---
 
   private JsonNode parseJsonSafe(String text) {
+    if (text == null || text.isBlank()) return mapper.createObjectNode();
+    int start = text.indexOf('{');
+    int end = text.lastIndexOf('}');
+    if (start == -1 || end == -1) return mapper.createObjectNode();
+    String jsonString = text.substring(start, end + 1);
     try {
-      int start = text.indexOf('{');
-      int end = text.lastIndexOf('}');
-      if (start == -1) return mapper.createObjectNode();
-      return mapper.readTree(text.substring(start, end + 1));
-    } catch (JsonProcessingException e) {
-      logger.warn("Echec parsing JSON LLM: {}", e.getMessage());
-      return mapper.createObjectNode();
+      return mapper.readTree(jsonString);
+    } catch (JsonProcessingException firstError) {
+      logger.warn("⚠️ JSON invalide, tentative de réparation...");
+      try {
+        var fixedJson = jsonString.replace("\n", "\\n");
+        return mapper.readTree(fixedJson);
+      } catch (JsonProcessingException secondError) {
+        logger.error("❌ Echec parsing JSON: {}", secondError.getMessage());
+        return mapper.createObjectNode();
+      }
     }
   }
 
