@@ -66,11 +66,9 @@ class AnswerResultTest {
     var tc = new TestCase("Junit", 1, true, e);
     var answer = new Answer("StudCode", "FAIL", "F", u, e);
 
-    // Test spécifique pour les règles métier (temps négatif, etc.)
     assertThrows(IllegalArgumentException.class, () -> new AnswerResult(true, "M", "H", -100, tc, answer));
   }
 
-  // Teste les effets de bord sur les entités parentes (Answer et TestCase)
   // Le constructeur doit automatiquement ajouter ce résultat aux listes des parents
   @Test
   void testSideEffectsOnParents() {

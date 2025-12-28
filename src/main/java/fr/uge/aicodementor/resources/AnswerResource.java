@@ -60,6 +60,7 @@ public class AnswerResource {
   @Operation(summary = "Récupère la dernière réponse d'un utilisateur pour un exercice")
   @APIResponse(responseCode = "200", description = "Dernière réponse trouvée", content = @Content(schema = @Schema(implementation = AnswerResponseDTO.class)))
   @APIResponse(responseCode = "404", description = "Aucune réponse trouvée")
+  @Transactional
   public Response getLastAnswer(@PathParam("userId") Long userId, @PathParam("exerciseId") Long exerciseId) {
     Objects.requireNonNull(userId);
     Objects.requireNonNull(exerciseId);

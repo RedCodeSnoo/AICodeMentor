@@ -9,7 +9,6 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +22,6 @@ public class AnswerResourceTest {
   @Inject
   private WebTarget target;
 
-  // On utilise tes Repositories : ils gèrent le transactionnel tout seuls !
   @Inject
   private UserRepository userRepository;
   @Inject
@@ -70,7 +68,7 @@ public class AnswerResourceTest {
     userRepository.save(student);
 
     var answer = new Answer("code clean", "SUCCESS", "OK", student, exo);
-    answerRepository.save(answer); // Commit automatique
+    answerRepository.save(answer);
 
     var response = target
             .path("/api/answers/last/user/" + student.getId() + "/exercise/" + exo.getId())
