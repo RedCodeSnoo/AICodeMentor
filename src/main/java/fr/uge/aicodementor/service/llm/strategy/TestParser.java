@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.service.llm;
+package fr.uge.aicodementor.service.llm.strategy;
 
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
 import java.util.List;

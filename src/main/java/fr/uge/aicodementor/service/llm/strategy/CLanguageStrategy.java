@@ -1,7 +1,7 @@
-package fr.uge.aicodementor.service.llm;
+package fr.uge.aicodementor.service.llm.strategy;
 
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
-import fr.uge.aicodementor.service.ExerciseContext;
+import fr.uge.aicodementor.service.generation.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -13,11 +13,11 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class CLanguageStrategy implements
-  SolutionPromptProvider,
-  TestPromptProvider,
-  TestParser,
-  ModificationPromptProvider,
-  CodeCleaner {
+        SolutionPromptProvider,
+        TestPromptProvider,
+        TestParser,
+        ModificationPromptProvider,
+        CodeCleaner {
 
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("(\\w+)\\s*\\(");
   private static final String C_CONTEXT = """

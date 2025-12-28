@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.service;
+package fr.uge.aicodementor.service.generation;
 
 @FunctionalInterface
 public interface HintProvider {

@@ -1,6 +1,7 @@
-package fr.uge.aicodementor.service;
+package fr.uge.aicodementor.service.generation;
 
 import fr.uge.aicodementor.entity.Language;
+
 import java.util.function.Consumer;
 
 @FunctionalInterface

@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.service;
+package fr.uge.aicodementor.service.runner;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.SubmissionResultDTO;

@@ -1,7 +1,7 @@
-package fr.uge.aicodementor.service.llm;
+package fr.uge.aicodementor.service.llm.strategy;
 
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
-import fr.uge.aicodementor.service.ExerciseContext;
+import fr.uge.aicodementor.service.generation.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -13,9 +13,9 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PythonLanguageStrategy implements
-  SolutionPromptProvider,
-  TestPromptProvider,
-  TestParser,
+        SolutionPromptProvider,
+        TestPromptProvider,
+        TestParser,
   ModificationPromptProvider,
   CodeCleaner {
 

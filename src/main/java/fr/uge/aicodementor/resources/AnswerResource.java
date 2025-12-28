@@ -4,7 +4,7 @@ import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
 import fr.uge.aicodementor.entity.*;
 import fr.uge.aicodementor.repository.*;
-import fr.uge.aicodementor.service.TestExecutionService;
+import fr.uge.aicodementor.service.execution.TestExecutionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;

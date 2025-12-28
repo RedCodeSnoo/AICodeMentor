@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.service.llm;
+package fr.uge.aicodementor.service.llm.strategy;
 
 public record LanguageStrategy(
   SolutionPromptProvider solutionProvider,

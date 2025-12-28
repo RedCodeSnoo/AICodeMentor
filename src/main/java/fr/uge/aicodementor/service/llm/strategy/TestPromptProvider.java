@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.service.llm;
+package fr.uge.aicodementor.service.llm.strategy;
 
 @FunctionalInterface
 public interface TestPromptProvider {
