@@ -38,7 +38,6 @@ import java.util.function.Consumer;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Exercises", description = "Gestion des exercices de code")
-// Justification: Classe injectée via CDI et utilisée par le framework JAX-RS
 @SuppressWarnings("unused")
 public class ExerciseResource {
 
@@ -77,7 +76,7 @@ public class ExerciseResource {
   @Path("/generate/stream")
   @Produces(MediaType.TEXT_PLAIN)
   @Operation(summary = "Génère un exercice en Streaming")
-  @APIResponse(responseCode = "200", description = "Flux de tokens texte")
+  @APIResponse(responseCode = "200", description = "Flux de tokens. Fin marquée par [STEP]DONE ou [STEP]FAILED")
   public Response generateExerciseStream(CreateExercisePromptDTO promptDTO) {
     Objects.requireNonNull(promptDTO);
     logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", promptDTO.teacherId(), promptDTO.language());
@@ -171,6 +170,8 @@ public class ExerciseResource {
   @POST
   @Path("/{id}/verify")
   @Operation(summary = "Vérifie une solution étudiante")
+  @APIResponse(responseCode = "200", description = "Résultat de vérification")
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response verifySolution(@PathParam("id") Long id, VerifyRequestDTO verifyDTO) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(verifyDTO);
@@ -184,6 +185,8 @@ public class ExerciseResource {
   @Path("/{id}/refine")
   @Transactional
   @Operation(summary = "Raffine une partie de l'exercice via LLM")
+  @APIResponse(responseCode = "200", description = "Exercice raffiné")
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response refineExercise(@PathParam("id") Long id, RefineRequestDTO refineDTO) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(refineDTO);
@@ -199,6 +202,8 @@ public class ExerciseResource {
   @POST
   @Path("/{id}/hint")
   @Operation(summary = "Génère un indice contextuel")
+  @APIResponse(responseCode = "200", description = "Indice généré")
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public String getHint(@PathParam("id") Long id, HintRequestDTO hintRequest) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(hintRequest);
@@ -217,6 +222,7 @@ public class ExerciseResource {
   @GET
   @Path("/teacher/{teacherId}")
   @Operation(summary = "Récupère les exercices d'un professeur")
+  @APIResponse(responseCode = "200", description = "Liste des exercices")
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
     Objects.requireNonNull(teacherId);
     var list = exerciseRepository.findByTeacherId(teacherId).stream()
@@ -227,6 +233,7 @@ public class ExerciseResource {
   @GET
   @Path("/user/{userId}/solved")
   @Operation(summary = "Récupère les IDs des exercices résolus")
+  @APIResponse(responseCode = "200", description = "Liste des IDs d'exercices résolus")
   public Response getSolvedExerciseIds(@PathParam("userId") Long userId) {
     Objects.requireNonNull(userId);
     return Response.ok(answerRepository.findSolvedExerciseIdsByUser(userId)).build();
@@ -234,6 +241,7 @@ public class ExerciseResource {
 
   @GET
   @Operation(summary = "Récupère tous les exercices")
+  @APIResponse(responseCode = "200", description = "Liste de tous les exercices")
   public Response getAllExercises() {
     var list = exerciseRepository.findAll().stream()
       .map(ExerciseResponseDTO::fromEntity).toList();
@@ -243,6 +251,8 @@ public class ExerciseResource {
   @GET
   @Path("/{id}")
   @Operation(summary = "Récupère un exercice par ID")
+  @APIResponse(responseCode = "200", description = "Exercice trouvé", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response getById(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
     return exerciseRepository.findById(id)
@@ -255,6 +265,8 @@ public class ExerciseResource {
   @Path("/{id}")
   @Transactional
   @Operation(summary = "Supprime un exercice")
+  @APIResponse(responseCode = "204", description = "Exercice supprimé")
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response deleteExercise(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
     exerciseRepository.delete(id);
@@ -265,6 +277,8 @@ public class ExerciseResource {
   @Path("/{id}")
   @Transactional
   @Operation(summary = "Met à jour un exercice existant")
+  @APIResponse(responseCode = "200", description = "Exercice mis à jour", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
+  @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response updateExercise(@PathParam("id") Long id, UpdateExerciseDTO updateDTO) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(updateDTO);
