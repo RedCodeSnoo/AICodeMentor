@@ -28,7 +28,7 @@ public class LlamaClient {
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
-  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par MicroProfile Config
+  @SuppressWarnings("unused")
   private String modelPath;
 
   private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);
@@ -118,32 +118,45 @@ public class LlamaClient {
     }
   }
 
-
   private String runModelGeneration(LlamaModel model, String prompt, int maxTokens, float temperature, Consumer<String> callback) {
     var args = new InferenceParameters(prompt).setNPredict(maxTokens).setTemperature(temperature).setStopStrings("<|im_end|>");
     RuntimeException lastException = null;
     for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-      if (Thread.currentThread().isInterrupted())
+      if (Thread.currentThread().isInterrupted()) {
         throw new IllegalStateException("Génération interrompue par le système", new InterruptedException());
+      }
       try {
         var result = generateAttempt(model, args, callback);
         if (!result.isEmpty()) return result;
         logger.warn("⚠️ Tentative {}/{} : Réponse vide. Nouvelle tentative...", attempt, MAX_RETRIES);
       } catch (RuntimeException e) {
+        if (isInterruptionError(e)) {
+          logger.warn("🛑 Arrêt demandé par l'utilisateur (Pas de retry).");
+          throw e;
+        }
         lastException = e;
         logger.warn("⚠️ Tentative {}/{} : Erreur technique ({}).", attempt, MAX_RETRIES, e.getMessage());
       }
     }
-    throw new IllegalStateException("Echec LLM après " + MAX_RETRIES + " tentatives. Cause: " + (lastException != null ? lastException.getMessage() : "Réponse vide"), lastException);
+    throw new IllegalStateException("Echec LLM après " + MAX_RETRIES + " tentatives.", lastException);
   }
 
   private String generateAttempt(LlamaModel model, InferenceParameters args, Consumer<String> callback) {
     var responseBuilder = new StringBuilder();
     for (var output : model.generate(args)) {
+      if (Thread.currentThread().isInterrupted()) {
+        throw new RuntimeException("INTERRUPTED");
+      }
+
       var tokenText = output.toString();
       if (callback != null) callback.accept(tokenText);
       responseBuilder.append(tokenText);
     }
     return responseBuilder.toString().trim();
+  }
+
+  private boolean isInterruptionError(RuntimeException e) {
+    String msg = e.getMessage();
+    return msg != null && (msg.contains("INTERRUPTED") || msg.contains("Interrupted") || Thread.currentThread().isInterrupted());
   }
 }

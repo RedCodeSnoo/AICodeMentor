@@ -3,14 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useUser } from '../context/UserContext';
 
-// On met à jour l'interface pour matcher le DTO du Backend
 interface Exercise {
   id: number;
   title: string;
   description: string;
   functionSignature: string;
   difficulty: string;
-  language: string; // [MODIF] Ajout du champ langage
+  language: string;
   concepts?: { id: number, name: string }[];
   createdAt: string;
   updatedAt?: string;
@@ -33,7 +32,6 @@ interface SubmissionResult {
 
 const extractExpectedActual = (message: string) => {
   if (!message) return null;
-  // Regex basique, peut varier selon JUnit/Unittest
   const regex = /expected: <(.*?)> but was: <(.*?)>/;
   const match = message.match(regex);
   if (match) {
@@ -100,6 +98,20 @@ export function ExercisePage() {
   function handleLogout() {
     logout();
     navigate('/login');
+  }
+
+  // --- FONCTION RESET ---
+  function handleResetCode() {
+    if (!exercise) return;
+    const confirmReset = window.confirm(
+      "Êtes-vous sûr de vouloir réinitialiser ? Tout votre code actuel sera remplacé par le squelette de base."
+    );
+
+    if (confirmReset) {
+      setCode(exercise.functionSignature);
+      setSubmissionResult(null);
+      setTestHints({});
+    }
   }
 
   async function handleSubmit() {
@@ -225,7 +237,6 @@ export function ExercisePage() {
                       <span className={`tag is-medium ${getDifficultyColor(exercise.difficulty)} mr-2`}>
                         {exercise.difficulty}
                       </span>
-                      {/* [MODIF] Affichage du badge langage */}
                       <span className="tag is-info is-medium" style={{fontWeight: 'bold'}}>
                         {exercise.language}
                       </span>
@@ -258,8 +269,9 @@ export function ExercisePage() {
           ))}
         </div>
 
-        <div className="box has-background-dark mb-5">
-            <h3 className="title is-5">Énoncé</h3>
+        {/* --- SECTION ÉNONCÉ --- */}
+        <div className="box has-background-dark has-text-light mb-5">
+            <h3 className="title is-5 has-text-white">Énoncé</h3>
             <div className="content" style={{ whiteSpace: 'pre-wrap' }}>
                 {exercise.description}
             </div>
@@ -286,13 +298,27 @@ export function ExercisePage() {
           />
         </div>
 
-        <button
-          className={`button is-primary is-medium ${isSubmitting ? 'is-loading' : ''}`}
-          onClick={handleSubmit}
-          disabled={isSubmitting}
-        >
-          <span>Soumettre la solution</span>
-        </button>
+        {/* --- ZONE BOUTONS --- */}
+        <div className="buttons">
+            <button
+                className="button is-warning is-light is-medium"
+                onClick={handleResetCode}
+                disabled={isSubmitting}
+                title="Revenir au squelette de base"
+            >
+                <span className="icon"><i className="fas fa-undo"></i></span>
+                <span>Recommencer</span>
+            </button>
+
+            <button
+                className={`button is-primary is-medium ${isSubmitting ? 'is-loading' : ''}`}
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+            >
+                <span className="icon"><i className="fas fa-paper-plane"></i></span>
+                <span>Soumettre la solution</span>
+            </button>
+        </div>
 
         {submissionResult && (
           <div className="mt-6 animate__animated animate__fadeIn">
