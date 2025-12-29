@@ -71,20 +71,6 @@ public class ExerciseResource {
   private static final Object STATIC_SAVE_LOCK = new Object();
 
   @POST
-  @Operation(summary = "Génère un exercice complet")
-  @APIResponse(responseCode = "201", description = "Exercice créé", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
-  public Response createExercise(CreateExercisePromptDTO promptDTO) {
-    Objects.requireNonNull(promptDTO);
-    logger.info("Lancement génération One-Shot: {}", promptDTO.prompt());
-    var result = exerciseGenerator.generateExercise(promptDTO.prompt(), promptDTO.language());
-    ExerciseResponseDTO savedDto;
-    synchronized (STATIC_SAVE_LOCK) {
-      savedDto = self.doTransactionalSave(promptDTO.teacherId(), result);
-    }
-    return Response.status(Response.Status.CREATED).entity(savedDto).build();
-  }
-
-  @POST
   @Path("/generate/stream")
   @Produces(MediaType.TEXT_PLAIN)
   @Operation(summary = "Génère un exercice en Streaming")

@@ -28,7 +28,8 @@ public class LlamaClient {
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
-  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par MicroProfile Config
+  // Le chemin absolu vers le fichier du modèle
+  @SuppressWarnings("unused")
   private String modelPath;
 
   private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);
@@ -134,6 +135,10 @@ public class LlamaClient {
           logger.warn("🛑 Arrêt demandé par l'utilisateur (Pas de retry).");
           throw e;
         }
+        if (isConnectionError(e)) {
+          logger.warn("🛑 Le client s'est déconnecté (Flux interrompu). Arrêt immédiat de la génération.");
+          throw e;
+        }
         lastException = e;
         logger.warn("⚠️ Tentative {}/{} : Erreur technique ({}).", attempt, MAX_RETRIES, e.getMessage());
       }
@@ -158,5 +163,23 @@ public class LlamaClient {
   private boolean isInterruptionError(RuntimeException e) {
     String msg = e.getMessage();
     return msg != null && (msg.contains("INTERRUPTED") || msg.contains("Interrupted") || Thread.currentThread().isInterrupted());
+  }
+
+  private boolean isConnectionError(Throwable e) {
+    Throwable current = e;
+    while (current != null) {
+      String msg = current.getMessage();
+      if (msg != null) {
+        String lowerMsg = msg.toLowerCase();
+        if (lowerMsg.contains("broken pipe") ||
+          lowerMsg.contains("connection reset") ||
+          lowerMsg.contains("stream closed") ||
+          lowerMsg.contains("abandonnée")) {
+          return true;
+        }
+      }
+      current = current.getCause();
+    }
+    return false;
   }
 }
