@@ -289,12 +289,12 @@ function ExerciseList() {
                 )}
 
                 {/* ZONE BARRE DE RECHERCHE ET FILTRES*/}
-                <div className="box has-background-light mb-5">
+                <div className="box has-background-dark mb-5">
                     <div className="columns">
                         {/* Recherche */}
                         <div className="column is-6">
                             <div className="field">
-                                <label className="label is-small">Rechercher</label>
+                                <label className="label is-small has-text-white">Rechercher</label>
                                 <div className="control has-icons-left">
                                     <input
                                         className="input"
@@ -311,7 +311,7 @@ function ExerciseList() {
                         {/* Filtre Difficulté */}
                         <div className="column is-3">
                             <div className="field">
-                                <label className="label is-small">Difficulté</label>
+                                <label className="label is-small has-text-white">Difficulté</label>
                                 <div className="control">
                                     <div className="select is-fullwidth">
                                         <select value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
@@ -330,7 +330,7 @@ function ExerciseList() {
                         {/* Tri */}
                         <div className="column is-3">
                             <div className="field">
-                                <label className="label is-small">Trier par</label>
+                                <label className="label is-small has-text-white">Trier par</label>
                                 <div className="control">
                                     <div className="select is-fullwidth">
                                         <select value={sortOption} onChange={(e) => setSortOption(e.target.value)}>
