@@ -9,6 +9,8 @@ import fr.uge.aicodementor.service.generation.*;
 import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -39,6 +41,7 @@ import java.util.function.Consumer;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Exercises", description = "Gestion des exercices de code")
+// Justification: Classe injectée via CDI et utilisée par le framework JAX-RS
 @SuppressWarnings("unused")
 public class ExerciseResource {
 
@@ -46,6 +49,9 @@ public class ExerciseResource {
   private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
 
   private final ObjectMapper mapper = new ObjectMapper();
+
+  @PersistenceContext(unitName = "aicodementorPU")
+  private EntityManager entityManager;
 
   @Inject private ExerciseRepository exerciseRepository;
   @Inject private UserRepository userRepository;
@@ -62,6 +68,8 @@ public class ExerciseResource {
 
   @Inject private ExerciseResource self;
 
+  private static final Object STATIC_SAVE_LOCK = new Object();
+
   @POST
   @Operation(summary = "Génère un exercice complet")
   @APIResponse(responseCode = "201", description = "Exercice créé", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
@@ -69,7 +77,10 @@ public class ExerciseResource {
     Objects.requireNonNull(promptDTO);
     logger.info("Lancement génération One-Shot: {}", promptDTO.prompt());
     var result = exerciseGenerator.generateExercise(promptDTO.prompt(), promptDTO.language());
-    var savedDto = self.doTransactionalSave(promptDTO.teacherId(), result);
+    ExerciseResponseDTO savedDto;
+    synchronized (STATIC_SAVE_LOCK) {
+      savedDto = self.doTransactionalSave(promptDTO.teacherId(), result);
+    }
     return Response.status(Response.Status.CREATED).entity(savedDto).build();
   }
 
@@ -81,7 +92,6 @@ public class ExerciseResource {
   public Response generateExerciseStream(CreateExercisePromptDTO promptDTO) {
     Objects.requireNonNull(promptDTO);
     logger.info("Démarrage flux streaming (Prof: {}, Lang: {})", promptDTO.teacherId(), promptDTO.language());
-
     StreamingOutput stream = output -> {
       try {
         writeToStream(output, ">>> CONNEXION ÉTABLIE\n" + " ".repeat(8192));
@@ -123,27 +133,28 @@ public class ExerciseResource {
     writeToStream(out, "%n>>> ASSEMBLAGE ET SAUVEGARDE...%n");
     var res = exerciseAssembler.assemble(cleanJson, buffers.sol.toString(), buffers.test.toString());
     if (res == null) throw new ExerciseGenerationException("L'assemblage a échoué (résultat null).");
-    var saved = self.doTransactionalSave(dto.teacherId(), res);
+    writeToStream(out, "%n>>> SAUVEGARDE EN COURS...%n");
+    ExerciseResponseDTO saved;
+    synchronized (STATIC_SAVE_LOCK) {
+      saved = self.doTransactionalSave(dto.teacherId(), res);
+    }
     logger.info("Sauvegarde réussie (ID: {}).", saved.id());
     writeToStream(out, "%n[STEP]DONE:" + saved.id() + "%n");
   }
 
-  @Transactional(value = Transactional.TxType.REQUIRES_NEW)
+  @Transactional
   public ExerciseResponseDTO doTransactionalSave(Long teacherId, LLMGenerationResultDTO result) {
     Objects.requireNonNull(teacherId, "TeacherID ne peut pas être null");
     Objects.requireNonNull(result, "Le résultat de génération ne peut pas être null");
-
     validateExerciseData(result);
     var creator = userRepository.findById(teacherId)
       .orElseThrow(() -> new NotFoundException("Professeur introuvable avec l'ID : " + teacherId));
-
     var newExercise = createExerciseEntity(result, creator);
     logger.info("Transaction active: Sauvegarde exercice '{}'", result.title());
-
     saveConcepts(newExercise, result.concepts());
     var savedExercise = exerciseRepository.save(newExercise);
     saveTestCases(savedExercise, result.testCases());
-
+    entityManager.flush();
     return ExerciseResponseDTO.fromEntity(savedExercise);
   }
 

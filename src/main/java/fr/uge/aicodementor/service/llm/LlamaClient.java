@@ -28,7 +28,7 @@ public class LlamaClient {
 
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
-  @SuppressWarnings("unused")
+  @SuppressWarnings("unused") // Justification: Champ injecté automatiquement par MicroProfile Config
   private String modelPath;
 
   private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);

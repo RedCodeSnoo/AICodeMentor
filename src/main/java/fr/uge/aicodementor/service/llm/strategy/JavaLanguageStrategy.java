@@ -215,4 +215,11 @@ public class JavaLanguageStrategy implements
     var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(content, ""));
     return matcher.find() ? matcher.group(1) : "method";
   }
+
+  private String cleanWrapper(String c) {
+    if (c != null && c.contains("class ") && c.contains("public") && c.indexOf('{') < c.lastIndexOf('}')) {
+      return c.substring(c.indexOf('{') + 1, c.lastIndexOf('}')).trim();
+    }
+    return c == null ? "" : c;
+  }
 }

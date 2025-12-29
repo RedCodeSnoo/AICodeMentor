@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("JAVASCRIPT")
-@SuppressWarnings("unused")
+@SuppressWarnings("unused") // Justification: Classe injectée via CDI.
 public class JavaScriptRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(JavaScriptRunner.class);

@@ -37,7 +37,7 @@ public class Answer {
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "exercise_id", nullable = false)
-  // FIX SPOTBUGS: On garde la protection sur le champ (la source du problème)
+  // FIX SPOTBUGS: On garde la protection sur le champ
   @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Entité JPA - Mutable par design")
   private Exercise exercise;
 

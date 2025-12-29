@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("PYTHON")
-@SuppressWarnings("unused")
+@SuppressWarnings("unused") // Justification: Classe injectée via CDI.
 public class PythonRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(PythonRunner.class);
