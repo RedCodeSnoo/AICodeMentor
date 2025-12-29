@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
 import { ExercisePage } from './pages/ExercisePage';
@@ -39,7 +40,7 @@ function ExerciseList() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [streamLog, setStreamLog] = useState("");
     const [abortController, setAbortController] = useState<AbortController | null>(null);
-    const logContainerRef = useRef<HTMLDivElement>(null);
+    const logContainerRef = useRef<HTMLDivElement | null>(null);
 
     // --- ÉTATS RECHERCHE & FILTRES (NOUVEAU) ---
     const [searchTerm, setSearchTerm] = useState("");
@@ -89,7 +90,7 @@ function ExerciseList() {
             }
         };
 
-        fetchExercises();
+        void fetchExercises();
     }, [currentUser]);
 
     // --- LOGIQUE GÉNÉRATION IA ---
@@ -104,6 +105,12 @@ function ExerciseList() {
         setIsSubmitting(true);
         setStreamLog("🚀 Initialisation du flux IA...\n");
 
+        const finalizeWithError = (message: string) => {
+            console.error(message);
+            setStreamLog(prev => prev + `\n\n❌ ERREUR : ${message}`);
+            setTimeout(() => setIsSubmitting(false), 5000);
+        };
+
         try {
             const response = await fetch('/api/exercises/generate/stream', {
                 method: 'POST',
@@ -116,12 +123,12 @@ function ExerciseList() {
                 })
             });
 
-            if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
+            if (!response.ok) return finalizeWithError(`Erreur HTTP: ${response.status}`);
 
-            const reader = response.body?.getReader();
+            if (!response.body) return finalizeWithError("Impossible de lire le flux : body est null");
+
+            const reader = response.body.getReader();
             const decoder = new TextDecoder();
-
-            if (!reader) throw new Error("Impossible de lire le flux.");
 
             let fullText = "";
             while (true) {
@@ -133,7 +140,7 @@ function ExerciseList() {
                 setStreamLog(prev => prev + chunk);
 
                 if (fullText.includes("[STEP]DONE:")) {
-                    const match = fullText.match(/\[STEP\]DONE:(\d+)/);
+                    const match = fullText.match(/\[STEP]DONE:(\d+)/);
                     if (match && match[1]) {
                         const newId = match[1];
                         setTimeout(() => {
@@ -295,7 +302,7 @@ function ExerciseList() {
                         <div className="column is-6">
                             <div className="field">
                                 <label className="label is-small has-text-white">Rechercher</label>
-                                <div className="control has-icons-left">
+                                <div className="control">
                                     <input
                                         className="input"
                                         type="text"
@@ -303,7 +310,6 @@ function ExerciseList() {
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                     />
-                                    <span className="icon is-small is-left"><i className="fas fa-search"></i></span>
                                 </div>
                             </div>
                         </div>

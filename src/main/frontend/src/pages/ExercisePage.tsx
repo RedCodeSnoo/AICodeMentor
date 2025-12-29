@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
@@ -142,7 +143,14 @@ export function ExercisePage() {
 
       const result: SubmissionResult = await response.json();
 
-      if (!response.ok) throw new Error(result.feedback || `Erreur: ${response.statusText}`);
+        if (!response.ok) {
+            setSubmissionResult({
+                globalStatus: "ERROR",
+                feedback: result.feedback || `Erreur: ${response.statusText}`,
+                results: []
+            });
+            return;
+        }
 
       setSubmissionResult(result);
 
@@ -195,7 +203,10 @@ export function ExercisePage() {
         body: JSON.stringify(payload),
       });
 
-      if (!response.ok) throw new Error("Erreur");
+        if (!response.ok) {
+            setTestHints(prev => ({ ...prev, [index]: "Indisponible." }));
+            return;
+        }
       const hintText = await response.text();
 
       setTestHints(prev => ({ ...prev, [index]: hintText }));

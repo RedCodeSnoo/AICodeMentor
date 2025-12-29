@@ -366,7 +366,7 @@ export function ExerciseEditorPage() {
             <div className="column">
                 <div className="field">
                   <label className="label">Titre ({exercise.language})</label>
-                  <input className="input" value={exercise.title} onChange={e => setExercise({...exercise, title: e.target.value})} />
+                  <input className="input" value={exercise.title} onChange={e => setExercise({...exercise!, title: e.target.value})} />
                 </div>
             </div>
             <div className="column is-narrow">
@@ -376,7 +376,7 @@ export function ExerciseEditorPage() {
                     <div className="select">
                       <select
                         value={exercise.difficulty}
-                        onChange={(e) => setExercise({ ...exercise, difficulty: e.target.value })}
+                        onChange={(e) => setExercise({ ...exercise!, difficulty: e.target.value })}
                       >
                         <option value="L1">L1 (Débutant)</option>
                         <option value="L2">L2 (Intermédiaire)</option>
@@ -421,7 +421,7 @@ export function ExerciseEditorPage() {
 
         <div className="field">
           <label className="label">Énoncé</label>
-          <textarea className="textarea" value={exercise.description} rows={4} onChange={e => setExercise({...exercise, description: e.target.value})} />
+          <textarea className="textarea" value={exercise.description} rows={4} onChange={e => setExercise({...exercise!, description: e.target.value})} />
         </div>
 
         <div className="columns">
@@ -434,7 +434,7 @@ export function ExerciseEditorPage() {
                     language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={exercise.functionSignature}
-                    onChange={v => setExercise({...exercise, functionSignature: v || ''})}
+                    onChange={v => setExercise({...exercise!, functionSignature: v || ''})}
                     options={{tabSize: 2, minimap: {enabled: false}}}
                 />
             </div>
@@ -484,7 +484,7 @@ export function ExerciseEditorPage() {
                     language={exercise.language.toLowerCase()}
                     theme="vs-dark"
                     value={exercise.solutionCode}
-                    onChange={v => setExercise({...exercise, solutionCode: v || ''})}
+                    onChange={v => setExercise({...exercise!, solutionCode: v || ''})}
                     options={{tabSize: 2, minimap: {enabled: false}}}
                 />
             </div>
@@ -502,13 +502,13 @@ export function ExerciseEditorPage() {
                 <div className="level-right">
                     <label className="checkbox mr-4 is-size-7">
                         <input type="checkbox" checked={tc.visible} onChange={e => {
-                           const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, visible: e.target.checked} : t);
-                           setExercise({...exercise, testCases: newTests});
+                           const newTests = exercise!.testCases.map((t, i) => i === idx ? {...t, visible: e.target.checked} : t);
+                           setExercise({...exercise!, testCases: newTests});
                         }} /> Visible
                     </label>
                     <button className="delete is-small" onClick={() => {
-                        const newTests = exercise.testCases.filter((_, i) => i !== idx);
-                        setExercise({...exercise, testCases: newTests});
+                        const newTests = exercise!.testCases.filter((_, i) => i !== idx);
+                        setExercise({...exercise!, testCases: newTests});
                     }}></button>
                 </div>
              </div>
@@ -520,8 +520,8 @@ export function ExerciseEditorPage() {
                     value={tc.junitCode}
                     options={{ minimap: { enabled: false }, lineNumbers: 'off', tabSize: 2 }}
                     onChange={v => {
-                      const newTests = exercise.testCases.map((t, i) => i === idx ? {...t, junitCode: v || ''} : t);
-                      setExercise({...exercise, testCases: newTests});
+                      const newTests = exercise!.testCases.map((t, i) => i === idx ? {...t, junitCode: v || ''} : t);
+                      setExercise({...exercise!, testCases: newTests});
                     }}
                  />
              </div>
@@ -530,12 +530,12 @@ export function ExerciseEditorPage() {
 
         <button className="button is-small is-info is-light mb-5" onClick={() => {
           setExercise({
-            ...exercise,
-            testCases: [...exercise.testCases, {
+            ...exercise!,
+            testCases: [...exercise!.testCases, {
                 id: -Date.now(),
-                junitCode: getDefaultTestCode(exercise.language),
+                junitCode: getDefaultTestCode(exercise!.language),
                 visible: true,
-                orderIndex: exercise.testCases.length + 1
+                orderIndex: exercise!.testCases.length + 1
             }]
           });
         }}>+ Ajouter manuellement un test</button>

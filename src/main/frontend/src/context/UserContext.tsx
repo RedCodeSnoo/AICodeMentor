@@ -1,4 +1,5 @@
-import React, { createContext, useState, useContext } from 'react';
+import * as React from 'react';
+import { createContext, useState, useContext } from 'react';
 
 // Mise à jour de l'interface pour correspondre au DTO du backend
 interface User {

@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -26,11 +27,11 @@ export function RegisterPage() {
         }),
       });
 
-      if (!response.ok) {
-        // CORRECTION ICI : On lit le message JSON du backend
-        const errorData = await response.json().catch(() => null);
-        throw new Error(errorData?.message || "Erreur lors de la création du compte");
-      }
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => null);
+            setError(errorData?.message || "Erreur lors de la création du compte");
+            return;
+        }
 
       setSuccess("Compte créé avec succès !");
       setEmail("");
