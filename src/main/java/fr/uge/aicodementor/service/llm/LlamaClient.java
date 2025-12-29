@@ -118,24 +118,16 @@ public class LlamaClient {
     }
   }
 
+
   private String runModelGeneration(LlamaModel model, String prompt, int maxTokens, float temperature, Consumer<String> callback) {
     var args = new InferenceParameters(prompt).setNPredict(maxTokens).setTemperature(temperature).setStopStrings("<|im_end|>");
     RuntimeException lastException = null;
     for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-      if (Thread.currentThread().isInterrupted()) {
+      if (Thread.currentThread().isInterrupted())
         throw new IllegalStateException("Génération interrompue par le système", new InterruptedException());
-      }
-      var responseBuilder = new StringBuilder();
       try {
-        for (var output : model.generate(args)) {
-          var tokenText = output.toString();
-          if (callback != null) callback.accept(tokenText);
-          responseBuilder.append(tokenText);
-        }
-        var result = responseBuilder.toString().trim();
-        if (!result.isEmpty()) {
-          return result;
-        }
+        var result = generateAttempt(model, args, callback);
+        if (!result.isEmpty()) return result;
         logger.warn("⚠️ Tentative {}/{} : Réponse vide. Nouvelle tentative...", attempt, MAX_RETRIES);
       } catch (RuntimeException e) {
         lastException = e;
@@ -143,5 +135,15 @@ public class LlamaClient {
       }
     }
     throw new IllegalStateException("Echec LLM après " + MAX_RETRIES + " tentatives. Cause: " + (lastException != null ? lastException.getMessage() : "Réponse vide"), lastException);
+  }
+
+  private String generateAttempt(LlamaModel model, InferenceParameters args, Consumer<String> callback) {
+    var responseBuilder = new StringBuilder();
+    for (var output : model.generate(args)) {
+      var tokenText = output.toString();
+      if (callback != null) callback.accept(tokenText);
+      responseBuilder.append(tokenText);
+    }
+    return responseBuilder.toString().trim();
   }
 }

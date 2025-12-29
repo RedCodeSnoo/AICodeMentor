@@ -72,7 +72,7 @@ public class AnswerRepository {
           SELECT a FROM Answer a
           LEFT JOIN FETCH a.results
           WHERE a.exercise.id = :exId AND a.answeredBy.id = :userId
-          ORDER BY a.answeredAt DESC
+          ORDER BY a.answeredAt DESC, a.id DESC
           """, Answer.class);
 
       return Optional.of(query.setParameter("exId", exerciseId)
@@ -115,8 +115,6 @@ public class AnswerRepository {
 
   private Map<String, Long> countGroupedAttribute(Long userId, String attribute) {
     Objects.requireNonNull(userId);
-    // FIX SpotBugs: Utilisation de %n et échappement des newlines du Text Block
-    // Le %1$s permet de réutiliser 'attribute' deux fois sans le passer deux fois
     var jpql = """
         SELECT a.exercise.%1$s, COUNT(DISTINCT a.exercise.id)%n\
         FROM Answer a%n\

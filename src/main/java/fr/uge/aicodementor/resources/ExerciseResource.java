@@ -63,7 +63,7 @@ public class ExerciseResource {
   @Inject private ExerciseResource self;
 
   @POST
-  @Operation(summary = "Génère un exercice complet (One-shot)")
+  @Operation(summary = "Génère un exercice complet")
   @APIResponse(responseCode = "201", description = "Exercice créé", content = @Content(schema = @Schema(implementation = ExerciseResponseDTO.class)))
   public Response createExercise(CreateExercisePromptDTO promptDTO) {
     Objects.requireNonNull(promptDTO);
@@ -97,32 +97,10 @@ public class ExerciseResource {
     return Response.ok(stream).build();
   }
 
+
   private void processStreamingGeneration(OutputStream output, CreateExercisePromptDTO promptDTO) {
-    var buffers = new GenerationBuffers();
-
     try {
-      streamStep(output, "SKELETON", token ->
-        llmStreamer.stream(GenerationStep.SKELETON, promptDTO.prompt(), promptDTO.language(), token), buffers.json);
-
-      var cleanJson = extractAndValidateJson(buffers.json.toString());
-
-      streamStep(output, "SOLUTION", token ->
-        llmStreamer.stream(GenerationStep.SOLUTION, cleanJson, promptDTO.language(), token), buffers.sol);
-
-      streamStep(output, "TEST", token ->
-        llmStreamer.stream(GenerationStep.TESTS, cleanJson, promptDTO.language(), token), buffers.test);
-
-      writeToStream(output, "%n>>> ASSEMBLAGE ET SAUVEGARDE...%n");
-      var finalResult = exerciseAssembler.assemble(cleanJson, buffers.sol.toString(), buffers.test.toString());
-
-      if (finalResult == null) {
-        throw new ExerciseGenerationException("L'assemblage a échoué (résultat null).");
-      }
-
-      var savedDto = self.doTransactionalSave(promptDTO.teacherId(), finalResult);
-      logger.info("Sauvegarde réussie (ID: {}).", savedDto.id());
-      writeToStream(output, "%n[STEP]DONE:" + savedDto.id() + "%n");
-
+      executeGenerationPipeline(output, promptDTO);
     } catch (ExerciseGenerationException generationError) {
       logger.error("Erreur lors de la génération", generationError);
       writeSafeError(output, "Erreur génération: " + generationError.getMessage());
@@ -134,6 +112,20 @@ public class ExerciseResource {
       writeFailedSignal(output);
       throw new RuntimeException("Persistance échouée", persistenceError);
     }
+  }
+
+  private void executeGenerationPipeline(OutputStream out, CreateExercisePromptDTO dto) {
+    var buffers = new GenerationBuffers();
+    streamStep(out, "SKELETON", token -> llmStreamer.stream(GenerationStep.SKELETON, dto.prompt(), dto.language(), token), buffers.json);
+    var cleanJson = extractAndValidateJson(buffers.json.toString());
+    streamStep(out, "SOLUTION", token -> llmStreamer.stream(GenerationStep.SOLUTION, cleanJson, dto.language(), token), buffers.sol);
+    streamStep(out, "TEST", token -> llmStreamer.stream(GenerationStep.TESTS, cleanJson, dto.language(), token), buffers.test);
+    writeToStream(out, "%n>>> ASSEMBLAGE ET SAUVEGARDE...%n");
+    var res = exerciseAssembler.assemble(cleanJson, buffers.sol.toString(), buffers.test.toString());
+    if (res == null) throw new ExerciseGenerationException("L'assemblage a échoué (résultat null).");
+    var saved = self.doTransactionalSave(dto.teacherId(), res);
+    logger.info("Sauvegarde réussie (ID: {}).", saved.id());
+    writeToStream(out, "%n[STEP]DONE:" + saved.id() + "%n");
   }
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW)
