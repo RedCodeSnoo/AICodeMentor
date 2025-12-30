@@ -264,6 +264,11 @@ public class ExerciseResource {
   @APIResponse(responseCode = "404", description = "Exercice non trouvé")
   public Response deleteExercise(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
+
+    if (exerciseRepository.findById(id).isEmpty()) {
+      throw new NotFoundException("Exercice introuvable");
+    }
+
     exerciseRepository.delete(id);
     return Response.noContent().build();
   }
