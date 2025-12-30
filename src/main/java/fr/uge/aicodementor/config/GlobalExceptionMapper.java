@@ -12,14 +12,15 @@ import org.slf4j.LoggerFactory;
 public class GlobalExceptionMapper implements ExceptionMapper<Throwable> {
   private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionMapper.class);
 
-  public record ErrorDTO(String error, String message) {}
-
   @Override
   public Response toResponse(Throwable exception) {
     logger.error("Erreur non geree interceptee : {}", exception.getMessage(), exception);
     return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-      .type(MediaType.APPLICATION_JSON)
-      .entity(new ErrorDTO("INTERNAL_ERROR", "Une erreur interne inattendue est survenue."))
-      .build();
+            .type(MediaType.APPLICATION_JSON)
+            .entity(new ErrorDTO("INTERNAL_ERROR", "Une erreur interne inattendue est survenue."))
+            .build();
+  }
+
+  public record ErrorDTO(String error, String message) {
   }
 }

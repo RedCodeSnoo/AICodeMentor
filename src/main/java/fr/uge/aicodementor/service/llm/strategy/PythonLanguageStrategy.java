@@ -16,61 +16,61 @@ public class PythonLanguageStrategy implements
         SolutionPromptProvider,
         TestPromptProvider,
         TestParser,
-  ModificationPromptProvider,
-  CodeCleaner {
+        ModificationPromptProvider,
+        CodeCleaner {
 
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("def\\s+(\\w+)");
   private static final String PY_CONTEXT = """
-    CONTEXT - EXECUTION ENVIRONMENT:%n\
-    Python 3.10+.%n\
-    Standard libraries are available.%n\
-    %n\
-    MANDATORY RULES:%n\
-    1. SYNTAX: Pythonic code (snake_case).%n\
-    2. TESTS: Write standalone test functions named 'test_...'.%n\
-       - DO NOT use a 'class'.%n\
-       - USE 'assert_eq(actual, expected)' for assertions.%n\
-    """;
+          CONTEXT - EXECUTION ENVIRONMENT:%n\
+          Python 3.10+.%n\
+          Standard libraries are available.%n\
+          %n\
+          MANDATORY RULES:%n\
+          1. SYNTAX: Pythonic code (snake_case).%n\
+          2. TESTS: Write standalone test functions named 'test_...'.%n\
+             - DO NOT use a 'class'.%n\
+             - USE 'assert_eq(actual, expected)' for assertions.%n\
+          """;
 
   @Override
   public String getSolutionPrompt() {
     return (PY_CONTEXT + """
-      %nTask: Write Python solution.%n\
-      CRITICAL:%n\
-      1. If the signature defines a helper class (e.g. 'class Node:'), YOU MUST INCLUDE IT FIRST.%n\
-      2. Then write the solution function.%n\
-      3. OUTPUT FULL CODE (Helper + Function). NO TESTS.%n\
-      """).formatted();
+            %nTask: Write Python solution.%n\
+            CRITICAL:%n\
+            1. If the signature defines a helper class (e.g. 'class Node:'), YOU MUST INCLUDE IT FIRST.%n\
+            2. Then write the solution function.%n\
+            3. OUTPUT FULL CODE (Helper + Function). NO TESTS.%n\
+            """).formatted();
   }
 
   @Override
   public String getTestPrompt(String functionName, int count) {
     Objects.requireNonNull(functionName);
     return (PY_CONTEXT + """
-      %nRole: QA Engineer.%n\
-      Task: Write EXACTLY %d standalone test functions.%n\
-      %n\
-      CRITICAL RULES:%n\
-      1. THE CODE IS ALREADY IMPORTED. DO NOT REDEFINE CLASSES OR FUNCTIONS.%n\
-      2. ANALYZE THE CODE STRUCTURE FIRST:%n\
-         - IF CLASS (OOP): You MUST instantiate it first.%n\
-           Example:%n\
-           def test_1():%n\
-               obj = MyClass()%n\
-               obj.method()%n\
-               assert_eq(obj.val, 1)%n\
-         - IF GLOBAL FUNCTION: Call it directly.%n\
-      3. API STRICTNESS:%n\
-         - NO '.size()' method on lists/strings -> Use 'len(x)'.%n\
-         - NO '.push()' on lists -> Use '.append()'.%n\
-         - CHECK return types. If void, do not assert the result.%n\
-      4. Format:%n\
-      def test_1():%n\
-          # Setup%n\
-          # Action%n\
-          assert_eq(actual, expected)%n\
-      OUTPUT ONLY THE FUNCTIONS. NO OTHER CODE.%n\
-      """).formatted(count);
+            %nRole: QA Engineer.%n\
+            Task: Write EXACTLY %d standalone test functions.%n\
+            %n\
+            CRITICAL RULES:%n\
+            1. THE CODE IS ALREADY IMPORTED. DO NOT REDEFINE CLASSES OR FUNCTIONS.%n\
+            2. ANALYZE THE CODE STRUCTURE FIRST:%n\
+               - IF CLASS (OOP): You MUST instantiate it first.%n\
+                 Example:%n\
+                 def test_1():%n\
+                     obj = MyClass()%n\
+                     obj.method()%n\
+                     assert_eq(obj.val, 1)%n\
+               - IF GLOBAL FUNCTION: Call it directly.%n\
+            3. API STRICTNESS:%n\
+               - NO '.size()' method on lists/strings -> Use 'len(x)'.%n\
+               - NO '.push()' on lists -> Use '.append()'.%n\
+               - CHECK return types. If void, do not assert the result.%n\
+            4. Format:%n\
+            def test_1():%n\
+                # Setup%n\
+                # Action%n\
+                assert_eq(actual, expected)%n\
+            OUTPUT ONLY THE FUNCTIONS. NO OTHER CODE.%n\
+            """).formatted(count);
   }
 
   @Override
@@ -106,10 +106,10 @@ public class PythonLanguageStrategy implements
     var testParts = safeCode.split("def\\s+test_");
 
     var tests = Arrays.stream(testParts)
-      .skip(1)
-      .map(part -> "def test_" + part.stripTrailing())
-      .map(testBody -> new TestCaseDTO(testBody, true))
-      .collect(Collectors.toCollection(ArrayList::new));
+            .skip(1)
+            .map(part -> "def test_" + part.stripTrailing())
+            .map(testBody -> new TestCaseDTO(testBody, true))
+            .collect(Collectors.toCollection(ArrayList::new));
 
     if (tests.isEmpty() && !safeCode.isBlank()) {
       tests.add(new TestCaseDTO(safeCode, true));
@@ -128,21 +128,21 @@ public class PythonLanguageStrategy implements
   private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
     var testsString = String.join("\n# ---\n", context.existingTests());
     var userMessage = """
-          Signature (includes Helpers):%n\
-          %s%n\
-          %n\
-          Existing Tests:%n\
-          %s%n\
-          %n\
-          Current Code:%n\
-          %s%n\
-          %n\
-          Instruction:%n\
-          %s%n\
-          """.formatted(context.signature(), testsString, content, instruction);
+            Signature (includes Helpers):%n\
+            %s%n\
+            %n\
+            Existing Tests:%n\
+            %s%n\
+            %n\
+            Current Code:%n\
+            %s%n\
+            %n\
+            Instruction:%n\
+            %s%n\
+            """.formatted(context.signature(), testsString, content, instruction);
     return new ModificationPrompt(
-      (PY_CONTEXT + "%nTask: Update code. OUTPUT FULL CODE (Helpers + Function). NO TESTS.").formatted(),
-      userMessage
+            (PY_CONTEXT + "%nTask: Update code. OUTPUT FULL CODE (Helpers + Function). NO TESTS.").formatted(),
+            userMessage
     );
   }
 
@@ -155,12 +155,12 @@ public class PythonLanguageStrategy implements
   private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
     var methodName = extractMethodName(context.signature());
     var systemMessage = (PY_CONTEXT + """
-          %nRole: QA Engineer.%n\
-          Task: Write EXACTLY ONE new Python test function for function '%s'.%n\
-          Format: def test_new(): assert_eq(..., ...)%n\
-          """).formatted(methodName);
+            %nRole: QA Engineer.%n\
+            Task: Write EXACTLY ONE new Python test function for function '%s'.%n\
+            Format: def test_new(): assert_eq(..., ...)%n\
+            """).formatted(methodName);
     var userMessage = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
-      context.solutionCode(), String.join("\n#---\n", context.existingTests()), instruction);
+            context.solutionCode(), String.join("\n#---\n", context.existingTests()), instruction);
     return new ModificationPrompt(systemMessage, userMessage);
   }
 
@@ -179,8 +179,8 @@ public class PythonLanguageStrategy implements
 
   private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String instruction) {
     var otherTestsString = otherTests.stream()
-      .filter(test -> !test.equals(target))
-      .collect(Collectors.joining("\n# ---\n"));
+            .filter(test -> !test.equals(target))
+            .collect(Collectors.joining("\n# ---\n"));
     return "Ref:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(solution, otherTestsString, target, instruction);
   }
 

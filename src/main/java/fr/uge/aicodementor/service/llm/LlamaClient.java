@@ -25,16 +25,14 @@ public class LlamaClient {
   private static final Logger logger = LoggerFactory.getLogger(LlamaClient.class);
   private static final int POOL_SIZE = 2;
   private static final int MAX_RETRIES = 3;
-
+  private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);
+  private final List<LlamaModel> activeModels = new ArrayList<>();
+  private final ReentrantLock lifecycleLock = new ReentrantLock();
   @Inject
   @ConfigProperty(name = "llm.model.path", defaultValue = "./models/qwen.gguf")
   // Le chemin absolu vers le fichier du modèle
   @SuppressWarnings("unused")
   private String modelPath;
-
-  private final BlockingQueue<LlamaModel> pool = new ArrayBlockingQueue<>(POOL_SIZE);
-  private final List<LlamaModel> activeModels = new ArrayList<>();
-  private final ReentrantLock lifecycleLock = new ReentrantLock();
 
   @PostConstruct
   public void init() {
@@ -172,9 +170,9 @@ public class LlamaClient {
       if (msg != null) {
         String lowerMsg = msg.toLowerCase();
         if (lowerMsg.contains("broken pipe") ||
-          lowerMsg.contains("connection reset") ||
-          lowerMsg.contains("stream closed") ||
-          lowerMsg.contains("abandonnée")) {
+                lowerMsg.contains("connection reset") ||
+                lowerMsg.contains("stream closed") ||
+                lowerMsg.contains("abandonnée")) {
           return true;
         }
       }

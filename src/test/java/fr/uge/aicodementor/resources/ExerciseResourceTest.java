@@ -1,15 +1,18 @@
 package fr.uge.aicodementor.resources;
 
-import fr.uge.aicodementor.dto.*;
-import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.config.JacksonConfig;
+import fr.uge.aicodementor.dto.ExerciseResponseDTO;
+import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
+import fr.uge.aicodementor.dto.VerifyRequestDTO;
+import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.enums.Difficulty;
 import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.enums.Role;
-import fr.uge.aicodementor.repository.*;
-import fr.uge.aicodementor.config.JacksonConfig;
+import fr.uge.aicodementor.repository.ExerciseRepository;
+import fr.uge.aicodementor.repository.UserRepository;
 import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
-import jakarta.transaction.UserTransaction;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.GenericType;
@@ -33,9 +36,6 @@ public class ExerciseResourceTest {
 
   @Inject
   private ExerciseRepository exerciseRepository;
-
-  @Inject
-  private UserTransaction utx;
 
   @Inject
   private ExerciseResource exerciseResource;

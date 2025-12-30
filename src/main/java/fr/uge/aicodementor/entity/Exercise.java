@@ -3,6 +3,7 @@ package fr.uge.aicodementor.entity;
 import fr.uge.aicodementor.enums.Difficulty;
 import fr.uge.aicodementor.enums.Language;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -66,9 +67,9 @@ public class Exercise {
   @SuppressWarnings("FieldMayBeFinal")
   @ManyToMany(fetch = FetchType.LAZY)
   @JoinTable(
-    name = "exercise_concepts",
-    joinColumns = @JoinColumn(name = "exercise_id"),
-    inverseJoinColumns = @JoinColumn(name = "concept_id")
+          name = "exercise_concepts",
+          joinColumns = @JoinColumn(name = "exercise_id"),
+          inverseJoinColumns = @JoinColumn(name = "concept_id")
   )
   private List<Concept> concepts = new ArrayList<>();
 
@@ -99,10 +100,13 @@ public class Exercise {
     this.solutionCode = Objects.requireNonNull(solutionCode);
   }
 
-  public void setPublished(boolean published) { this.published = published; }
+  public void clearTestCases() {
+    this.testCases.clear();
+  }
 
-  public void clearTestCases() { this.testCases.clear(); }
-  public void clearConcepts() { this.concepts.clear(); }
+  public void clearConcepts() {
+    this.concepts.clear();
+  }
 
   public void addConcept(Concept concept) {
     Objects.requireNonNull(concept);
@@ -111,26 +115,70 @@ public class Exercise {
     }
   }
 
-  public Long getId() { return id; }
-  public String getTitle() { return title; }
-  public String getDescription() { return description; }
-  public Difficulty getDifficulty() { return difficulty; }
-  public Language getLanguage() { return language; }
-  public String getFunctionSignature() { return functionSignature; }
-  public String getSolutionCode() { return solutionCode; }
-  public LocalDateTime getCreatedAt() { return createdAt; }
-  public LocalDateTime getUpdatedAt() { return updatedAt; }
-  public boolean isPublished() { return published; }
+  public Long getId() {
+    return id;
+  }
 
-  public List<TestCase> getTestCases() { return Collections.unmodifiableList(testCases); }
-  public List<Concept> getConcepts() { return Collections.unmodifiableList(concepts); }
+  public String getTitle() {
+    return title;
+  }
 
-  public List<Answer> getAnswers() { return Collections.unmodifiableList(answers); }
+  public String getDescription() {
+    return description;
+  }
 
-  public User getCreatedBy() { return createdBy; }
+  public Difficulty getDifficulty() {
+    return difficulty;
+  }
+
+  public Language getLanguage() {
+    return language;
+  }
+
+  public String getFunctionSignature() {
+    return functionSignature;
+  }
+
+  public String getSolutionCode() {
+    return solutionCode;
+  }
+
+  public LocalDateTime getCreatedAt() {
+    return createdAt;
+  }
+
+  public LocalDateTime getUpdatedAt() {
+    return updatedAt;
+  }
+
+  public boolean isPublished() {
+    return published;
+  }
+
+  public void setPublished(boolean published) {
+    this.published = published;
+  }
+
+  public List<TestCase> getTestCases() {
+    return Collections.unmodifiableList(testCases);
+  }
+
+  public List<Concept> getConcepts() {
+    return Collections.unmodifiableList(concepts);
+  }
+
+  public List<Answer> getAnswers() {
+    return Collections.unmodifiableList(answers);
+  }
+
+  public User getCreatedBy() {
+    return createdBy;
+  }
 
   // Justification: Méthode appelée automatiquement par JPA via @PreUpdate
   @SuppressWarnings("unused")
   @PreUpdate
-  private void onUpdate() { this.updatedAt = LocalDateTime.now(); }
+  private void onUpdate() {
+    this.updatedAt = LocalDateTime.now();
+  }
 }

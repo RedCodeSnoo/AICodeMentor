@@ -45,14 +45,14 @@ public class ExerciseRepository {
     logger.trace("Recherche exercice par ID: {}", id);
     try {
       return Optional.of(entityManager.createQuery("""
-          SELECT e
-          FROM Exercise e
-          LEFT JOIN FETCH e.concepts
-          LEFT JOIN FETCH e.createdBy
-          WHERE e.id = :id
-          """, Exercise.class)
-        .setParameter("id", id)
-        .getSingleResult());
+                      SELECT e
+                      FROM Exercise e
+                      LEFT JOIN FETCH e.concepts
+                      LEFT JOIN FETCH e.createdBy
+                      WHERE e.id = :id
+                      """, Exercise.class)
+              .setParameter("id", id)
+              .getSingleResult());
     } catch (NoResultException e) {
       return Optional.empty();
     }
@@ -61,33 +61,33 @@ public class ExerciseRepository {
   public List<Exercise> findAll() {
     logger.trace("Requete findAll sur les exercices");
     return entityManager.createQuery("""
-        SELECT DISTINCT e
-        FROM Exercise e
-        LEFT JOIN FETCH e.concepts
-        LEFT JOIN FETCH e.createdBy
-        ORDER BY e.createdAt DESC
-        """, Exercise.class)
-      .getResultList();
+                    SELECT DISTINCT e
+                    FROM Exercise e
+                    LEFT JOIN FETCH e.concepts
+                    LEFT JOIN FETCH e.createdBy
+                    ORDER BY e.createdAt DESC
+                    """, Exercise.class)
+            .getResultList();
   }
 
   public List<Exercise> findByTeacherId(Long teacherId) {
     Objects.requireNonNull(teacherId);
     logger.trace("Recherche des exercices du professeur ID: {}", teacherId);
     return entityManager.createQuery("""
-        SELECT DISTINCT e
-        FROM Exercise e
-        LEFT JOIN FETCH e.concepts
-        LEFT JOIN FETCH e.createdBy
-        WHERE e.createdBy.id = :tid
-        ORDER BY e.createdAt DESC
-        """, Exercise.class)
-      .setParameter("tid", teacherId)
-      .getResultList();
+                    SELECT DISTINCT e
+                    FROM Exercise e
+                    LEFT JOIN FETCH e.concepts
+                    LEFT JOIN FETCH e.createdBy
+                    WHERE e.createdBy.id = :tid
+                    ORDER BY e.createdAt DESC
+                    """, Exercise.class)
+            .setParameter("tid", teacherId)
+            .getResultList();
   }
 
   public long countPublishedExercises() {
     logger.trace("Comptage des exercices publies");
     return entityManager.createQuery("SELECT COUNT(e) FROM Exercise e WHERE e.published = true", Long.class)
-      .getSingleResult();
+            .getSingleResult();
   }
 }

@@ -1,8 +1,8 @@
 package fr.uge.aicodementor.service.execution;
 
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
-import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.entity.TestCase;
+import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.service.runner.LanguageRunner;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Any;
@@ -47,7 +47,7 @@ public class TestExecutionServiceImpl implements TestExecutionService {
       return runner.execute(code, tests);
     } catch (UnsatisfiedResolutionException e) {
       return new SubmissionResultDTO(false, "UNSUPPORTED_LANGUAGE",
-        "No runner found for language: " + language, List.of());
+              "No runner found for language: " + language, List.of());
     }
   }
 }

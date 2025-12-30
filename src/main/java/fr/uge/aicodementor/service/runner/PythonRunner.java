@@ -33,7 +33,48 @@ public class PythonRunner implements LanguageRunner {
   private static final Pattern ERROR_LINE_PATTERN = Pattern.compile("File \".*?solution\\.py\", line (\\d+)");
   private static final Pattern ERROR_LINE_PATTERN_2 = Pattern.compile("on line (\\d+)");
   private static final Pattern TEST_METHOD_PATTERN = Pattern.compile("def\\s+(test_[a-zA-Z0-9_]+)\\s*\\(");
-
+  private static final String PYTHON_HEADER = """
+          import unittest
+          import json
+          import sys
+          import inspect
+          
+          _t = unittest.TestCase()
+          _t.maxDiff = None
+          def assert_eq(actual, expected):
+              _t.assertEqual(actual, expected)
+          """;
+  private static final String PYTHON_RUNNER_CODE = """
+          # --- RUNNER ---
+          if __name__ == '__main__':
+              try:
+                  class DynamicTestCase(unittest.TestCase): pass
+                  import __main__
+                  funcs = [obj for name, obj in inspect.getmembers(__main__)
+                           if inspect.isfunction(obj) and name.startswith('test_')]
+                  for func in funcs:
+                      setattr(DynamicTestCase, func.__name__, lambda self, f=func: f())
+          
+                  class JSONResult(unittest.TestResult):
+                      def __init__(self):
+                          super().__init__()
+                          self.data = []
+                      def addSuccess(self, test):
+                          self.data.append({"name": test._testMethodName, "passed": True, "msg": "OK"})
+                      def addFailure(self, test, err):
+                          self.data.append({"name": test._testMethodName, "passed": False, "msg": str(err[1])})
+                      def addError(self, test, err):
+                          self.data.append({"name": test._testMethodName, "passed": False, "msg": str(err[1])})
+          
+                  jres = JSONResult()
+                  loader = unittest.TestLoader()
+                  loader.loadTestsFromTestCase(DynamicTestCase).run(jres)
+                  print("###RES###")
+                  print(json.dumps(jres.data))
+                  print("###END###")
+              except Exception as e:
+                  print(e)
+          """;
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Override
@@ -153,8 +194,8 @@ public class PythonRunner implements LanguageRunner {
 
   private Map<String, TestCase> createTestMap(List<TestCase> tests) {
     return tests.stream()
-      .filter(t -> extractTestMethodName(t.getJunitCode()) != null)
-      .collect(Collectors.toMap(t -> extractTestMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
+            .filter(t -> extractTestMethodName(t.getJunitCode()) != null)
+            .collect(Collectors.toMap(t -> extractTestMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
   }
 
   private String extractTestMethodName(String code) {
@@ -169,53 +210,13 @@ public class PythonRunner implements LanguageRunner {
       walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
         if (!f.delete()) logger.debug("Non supprimé : {}", f);
       });
-    } catch (IOException ignored) { }
+    } catch (IOException ignored) {
+    }
   }
 
-  private record GeneratedScript(String content, int lineOffset) {}
-  private record RawResult(String name, boolean passed, String msg) {}
+  private record GeneratedScript(String content, int lineOffset) {
+  }
 
-  private static final String PYTHON_HEADER = """
-      import unittest
-      import json
-      import sys
-      import inspect
-      
-      _t = unittest.TestCase()
-      _t.maxDiff = None
-      def assert_eq(actual, expected):
-          _t.assertEqual(actual, expected)
-      """;
-
-  private static final String PYTHON_RUNNER_CODE = """
-      # --- RUNNER ---
-      if __name__ == '__main__':
-          try:
-              class DynamicTestCase(unittest.TestCase): pass
-              import __main__
-              funcs = [obj for name, obj in inspect.getmembers(__main__)
-                       if inspect.isfunction(obj) and name.startswith('test_')]
-              for func in funcs:
-                  setattr(DynamicTestCase, func.__name__, lambda self, f=func: f())
-      
-              class JSONResult(unittest.TestResult):
-                  def __init__(self):
-                      super().__init__()
-                      self.data = []
-                  def addSuccess(self, test):
-                      self.data.append({"name": test._testMethodName, "passed": True, "msg": "OK"})
-                  def addFailure(self, test, err):
-                      self.data.append({"name": test._testMethodName, "passed": False, "msg": str(err[1])})
-                  def addError(self, test, err):
-                      self.data.append({"name": test._testMethodName, "passed": False, "msg": str(err[1])})
-      
-              jres = JSONResult()
-              loader = unittest.TestLoader()
-              loader.loadTestsFromTestCase(DynamicTestCase).run(jres)
-              print("###RES###")
-              print(json.dumps(jres.data))
-              print("###END###")
-          except Exception as e:
-              print(e)
-      """;
+  private record RawResult(String name, boolean passed, String msg) {
+  }
 }

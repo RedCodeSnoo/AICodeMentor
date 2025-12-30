@@ -2,6 +2,7 @@ package fr.uge.aicodementor.entity;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,17 +60,37 @@ public class Answer {
     this.answeredAt = LocalDateTime.now();
   }
 
-  public Long getId() { return id; }
-  public String getCode() { return code; }
-  public String getStatus() { return status; }
-  public String getFeedback() { return feedback; }
-  public LocalDateTime getAnsweredAt() { return answeredAt; }
+  public Long getId() {
+    return id;
+  }
 
-  public User getAnsweredBy() { return answeredBy; }
+  public String getCode() {
+    return code;
+  }
 
-  public Exercise getExercise() { return exercise; }
+  public String getStatus() {
+    return status;
+  }
 
-  public List<AnswerResult> getResults() { return Collections.unmodifiableList(results); }
+  public String getFeedback() {
+    return feedback;
+  }
+
+  public LocalDateTime getAnsweredAt() {
+    return answeredAt;
+  }
+
+  public User getAnsweredBy() {
+    return answeredBy;
+  }
+
+  public Exercise getExercise() {
+    return exercise;
+  }
+
+  public List<AnswerResult> getResults() {
+    return Collections.unmodifiableList(results);
+  }
 
   public void internalAddResult(AnswerResult result) {
     Objects.requireNonNull(result);

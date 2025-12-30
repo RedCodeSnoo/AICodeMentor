@@ -1,11 +1,11 @@
 package fr.uge.aicodementor.resources;
 
+import fr.uge.aicodementor.config.JacksonConfig;
 import fr.uge.aicodementor.dto.CreateUserDTO;
 import fr.uge.aicodementor.dto.UserResponseDTO;
-import fr.uge.aicodementor.enums.Role;
 import fr.uge.aicodementor.entity.User;
+import fr.uge.aicodementor.enums.Role;
 import fr.uge.aicodementor.repository.UserRepository;
-import fr.uge.aicodementor.config.JacksonConfig;
 import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.client.Entity;
@@ -60,7 +60,8 @@ public class UserResourceTest {
             .get()) {
 
       assertEquals(200, response.getStatus());
-      var list = response.readEntity(new GenericType<List<UserResponseDTO>>() {});
+      var list = response.readEntity(new GenericType<List<UserResponseDTO>>() {
+      });
       assertFalse(list.isEmpty());
       assertTrue(list.stream().anyMatch(u -> u.email().equals("list_user@u.fr")));
     }

@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.repository;
 
-import fr.uge.aicodementor.enums.Role;
 import fr.uge.aicodementor.entity.User;
+import fr.uge.aicodementor.enums.Role;
 import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;

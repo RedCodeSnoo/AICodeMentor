@@ -56,18 +56,18 @@ public class UserResource {
     }
 
     var newUser = new User(
-      createUserDTO.email(),
-      createUserDTO.firstName(),
-      createUserDTO.lastName(),
-      createUserDTO.role()
+            createUserDTO.email(),
+            createUserDTO.firstName(),
+            createUserDTO.lastName(),
+            createUserDTO.role()
     );
 
     var savedUser = userRepository.save(newUser);
 
     logger.info("User created successfully: {} ({})", savedUser.getEmail(), savedUser.getRole());
     return Response.status(Response.Status.CREATED)
-      .entity(mapper.toDto(savedUser))
-      .build();
+            .entity(mapper.toDto(savedUser))
+            .build();
   }
 
   @GET
@@ -77,8 +77,8 @@ public class UserResource {
     logger.info("Fetching all users");
 
     var userResponseDTOs = userRepository.findAll().stream()
-      .map(mapper::toDto)
-      .toList();
+            .map(mapper::toDto)
+            .toList();
 
     return Response.ok(userResponseDTOs).build();
   }

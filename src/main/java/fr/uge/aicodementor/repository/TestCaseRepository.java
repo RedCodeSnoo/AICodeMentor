@@ -56,7 +56,7 @@ public class TestCaseRepository {
     Objects.requireNonNull(exercise);
     logger.trace("Recherche des tests pour l'exercice : {}", exercise.getTitle());
     return entityManager.createQuery("SELECT t FROM TestCase t WHERE t.exercise = :exercise", TestCase.class)
-      .setParameter("exercise", exercise)
-      .getResultList();
+            .setParameter("exercise", exercise)
+            .getResultList();
   }
 }

@@ -2,6 +2,7 @@ package fr.uge.aicodementor.entity;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -45,12 +46,25 @@ public class TestCase {
     this.exercise = Objects.requireNonNull(exercise);
   }
 
-  public Long getId() { return id; }
-  public String getJunitCode() { return junitCode; }
-  public int getOrderIndex() { return orderIndex; }
-  public boolean isVisible() { return visible; }
+  public Long getId() {
+    return id;
+  }
 
-  public Exercise getExercise() { return exercise; }
+  public String getJunitCode() {
+    return junitCode;
+  }
+
+  public int getOrderIndex() {
+    return orderIndex;
+  }
+
+  public boolean isVisible() {
+    return visible;
+  }
+
+  public Exercise getExercise() {
+    return exercise;
+  }
 
   public void internalAddAnswerResult(AnswerResult result) {
     Objects.requireNonNull(result);

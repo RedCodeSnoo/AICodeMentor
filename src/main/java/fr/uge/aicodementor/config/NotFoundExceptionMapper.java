@@ -13,14 +13,15 @@ import org.slf4j.LoggerFactory;
 public class NotFoundExceptionMapper implements ExceptionMapper<NotFoundException> {
   private static final Logger logger = LoggerFactory.getLogger(NotFoundExceptionMapper.class);
 
-  public record ErrorDTO(String error, String message) {}
-
   @Override
   public Response toResponse(NotFoundException exception) {
     logger.warn("Ressource introuvable : {}", exception.getMessage());
     return Response.status(Response.Status.NOT_FOUND)
-      .type(MediaType.APPLICATION_JSON)
-      .entity(new ErrorDTO("NOT_FOUND", exception.getMessage()))
-      .build();
+            .type(MediaType.APPLICATION_JSON)
+            .entity(new ErrorDTO("NOT_FOUND", exception.getMessage()))
+            .build();
+  }
+
+  public record ErrorDTO(String error, String message) {
   }
 }

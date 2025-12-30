@@ -2,6 +2,7 @@ package fr.uge.aicodementor.entity;
 
 import fr.uge.aicodementor.enums.Role;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,12 +58,29 @@ public class User {
     this.createdAt = LocalDateTime.now();
   }
 
-  public Long getId() { return id; }
-  public String getEmail() { return email; }
-  public String getFirstName() { return firstName; }
-  public String getLastName() { return lastName; }
-  public Role getRole() { return role; }
-  public LocalDateTime getCreatedAt() { return createdAt; }
+  public Long getId() {
+    return id;
+  }
+
+  public String getEmail() {
+    return email;
+  }
+
+  public String getFirstName() {
+    return firstName;
+  }
+
+  public String getLastName() {
+    return lastName;
+  }
+
+  public Role getRole() {
+    return role;
+  }
+
+  public LocalDateTime getCreatedAt() {
+    return createdAt;
+  }
 
   public List<Exercise> getCreatedExercises() {
     return Collections.unmodifiableList(createdExercises);

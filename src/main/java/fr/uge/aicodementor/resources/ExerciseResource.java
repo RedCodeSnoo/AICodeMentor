@@ -51,29 +51,36 @@ public class ExerciseResource {
 
   private static final Logger logger = LoggerFactory.getLogger(ExerciseResource.class);
   private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
-
+  private static final Object STATIC_SAVE_LOCK = new Object();
   private final ObjectMapper mapper = new ObjectMapper();
-
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager entityManager;
-
-  @Inject private ExerciseRepository exerciseRepository;
-  @Inject private UserRepository userRepository;
-  @Inject private LLMStreamer llmStreamer;
-  @Inject private ExerciseAssembler exerciseAssembler;
-  @Inject private ExerciseRefiner exerciseRefiner;
-  @Inject private HintProvider hintProvider;
-  @Inject private TestCaseRepository testCaseRepository;
-  @Inject private ConceptRepository conceptRepository;
-  @Inject private TestExecutionService testExecutionService;
-  @Inject private AnswerRepository answerRepository;
-  @Inject private LanguageStrategyFactory strategyFactory;
-
-  @Inject private ExerciseResource self;
-
-  @Inject private MapperService mapperService;
-
-  private static final Object STATIC_SAVE_LOCK = new Object();
+  @Inject
+  private ExerciseRepository exerciseRepository;
+  @Inject
+  private UserRepository userRepository;
+  @Inject
+  private LLMStreamer llmStreamer;
+  @Inject
+  private ExerciseAssembler exerciseAssembler;
+  @Inject
+  private ExerciseRefiner exerciseRefiner;
+  @Inject
+  private HintProvider hintProvider;
+  @Inject
+  private TestCaseRepository testCaseRepository;
+  @Inject
+  private ConceptRepository conceptRepository;
+  @Inject
+  private TestExecutionService testExecutionService;
+  @Inject
+  private AnswerRepository answerRepository;
+  @Inject
+  private LanguageStrategyFactory strategyFactory;
+  @Inject
+  private ExerciseResource self;
+  @Inject
+  private MapperService mapperService;
 
   @POST
   @Path("/generate/stream")
@@ -139,7 +146,7 @@ public class ExerciseResource {
     Objects.requireNonNull(result, "Le résultat de génération ne peut pas être null");
     validateExerciseData(result);
     var creator = userRepository.findById(teacherId)
-      .orElseThrow(() -> new NotFoundException("Professeur introuvable avec l'ID : " + teacherId));
+            .orElseThrow(() -> new NotFoundException("Professeur introuvable avec l'ID : " + teacherId));
     var newExercise = createExerciseEntity(result, creator);
     logger.info("Transaction active: Sauvegarde exercice '{}'", result.title());
     saveConcepts(newExercise, result.concepts());
@@ -159,7 +166,7 @@ public class ExerciseResource {
     var language = parseLanguage(result.language());
     var difficulty = parseDifficulty(result.difficulty());
     return new Exercise(result.title(), result.description(), difficulty, language,
-      result.functionSignature(), result.solutionCode(), creator);
+            result.functionSignature(), result.solutionCode(), creator);
   }
 
   @POST
@@ -208,7 +215,7 @@ public class ExerciseResource {
     if (cachedHint != null) return cachedHint;
 
     var hint = hintProvider.generateHint(exercise.getDescription(), exercise.getSolutionCode(),
-      hintRequest.studentCode(), hintRequest.failingTestCode(), hintRequest.errorMessage());
+            hintRequest.studentCode(), hintRequest.failingTestCode(), hintRequest.errorMessage());
 
     saveHintIfPossible(id, hintRequest.userId(), hintRequest.testCaseId(), hint);
     return hint;
@@ -221,7 +228,7 @@ public class ExerciseResource {
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
     Objects.requireNonNull(teacherId);
     var list = exerciseRepository.findByTeacherId(teacherId).stream()
-      .map(mapperService::toDto).toList();
+            .map(mapperService::toDto).toList();
     return Response.ok(list).build();
   }
 
@@ -239,7 +246,7 @@ public class ExerciseResource {
   @APIResponse(responseCode = "200", description = "Liste de tous les exercices")
   public Response getAllExercises() {
     var list = exerciseRepository.findAll().stream()
-      .map(mapperService::toDto).toList();
+            .map(mapperService::toDto).toList();
     return Response.ok(list).build();
   }
 
@@ -251,9 +258,9 @@ public class ExerciseResource {
   public Response getById(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
     return exerciseRepository.findById(id)
-      .map(mapperService::toDto)
-      .map(dto -> Response.ok(dto).build())
-      .orElse(Response.status(Response.Status.NOT_FOUND).build());
+            .map(mapperService::toDto)
+            .map(dto -> Response.ok(dto).build())
+            .orElse(Response.status(Response.Status.NOT_FOUND).build());
   }
 
   @DELETE
@@ -285,7 +292,7 @@ public class ExerciseResource {
 
     var exercise = exerciseRepository.findById(id).orElseThrow(() -> new NotFoundException("Exo introuvable"));
     exercise.updateContent(updateDTO.title(), updateDTO.description(), updateDTO.difficulty(),
-      updateDTO.language(), updateDTO.functionSignature(), updateDTO.solutionCode());
+            updateDTO.language(), updateDTO.functionSignature(), updateDTO.solutionCode());
     exercise.setPublished(updateDTO.published());
 
     saveConcepts(exercise, updateDTO.concepts());
@@ -380,8 +387,8 @@ public class ExerciseResource {
     while (e != null) {
       var msg = e.getMessage();
       if (msg != null && (msg.toLowerCase().contains("broken pipe")
-        || msg.toLowerCase().contains("connection reset")
-        || msg.toLowerCase().contains("stream closed"))) {
+              || msg.toLowerCase().contains("connection reset")
+              || msg.toLowerCase().contains("stream closed"))) {
         return true;
       }
       e = e.getCause();
@@ -396,11 +403,9 @@ public class ExerciseResource {
       return conceptRepository.save(new Concept(name));
     } catch (PersistenceException persistenceError) {
       return conceptRepository.findByName(name).orElseThrow(() ->
-        new PersistenceException("Impossible de créer ou retrouver le concept: " + name, persistenceError));
+              new PersistenceException("Impossible de créer ou retrouver le concept: " + name, persistenceError));
     }
   }
-
-  private record TestCaseData(String code, boolean visible) {}
 
   private void saveTestCases(Exercise exercise, List<LLMGenerationResultDTO.TestCaseDTO> tests) {
     if (tests == null) return;
@@ -457,8 +462,8 @@ public class ExerciseResource {
     var description = (dto.contextDescription() != null) ? dto.contextDescription() : exercise.getDescription();
 
     var existingTests = exercise.getTestCases().stream()
-      .map(TestCase::getJunitCode)
-      .toList();
+            .map(TestCase::getJunitCode)
+            .toList();
 
     return new ExerciseContext(description, signature, solution, existingTests, exercise.getLanguage());
   }
@@ -506,15 +511,18 @@ public class ExerciseResource {
 
   private String findCachedHint(Long exerciseId, Long userId, Long testCaseId) {
     return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
-      .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
-      .filter(r -> r.getHint() != null && !r.getHint().equals("Pas d'indice."))
-      .map(AnswerResult::getHint).orElse(null);
+            .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
+            .filter(r -> r.getHint() != null && !r.getHint().equals("Pas d'indice."))
+            .map(AnswerResult::getHint).orElse(null);
   }
 
   private void saveHintIfPossible(Long exerciseId, Long userId, Long testCaseId, String hint) {
     answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
-      .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
-      .ifPresent(r -> answerRepository.saveHint(r.getId(), hint));
+            .flatMap(answer -> answer.getResults().stream().filter(r -> r.getTestCase().getId().equals(testCaseId)).findFirst())
+            .ifPresent(r -> answerRepository.saveHint(r.getId(), hint));
+  }
+
+  private record TestCaseData(String code, boolean visible) {
   }
 
   private static class GenerationBuffers {
@@ -526,6 +534,7 @@ public class ExerciseResource {
   private static class ExerciseGenerationException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = 1L;
+
     public ExerciseGenerationException(String message) {
       super(message);
     }

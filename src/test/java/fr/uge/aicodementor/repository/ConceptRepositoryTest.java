@@ -1,10 +1,10 @@
 package fr.uge.aicodementor.repository;
 
 import fr.uge.aicodementor.entity.Concept;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
-import io.helidon.microprofile.testing.junit5.HelidonTest;
 
 import static org.junit.jupiter.api.Assertions.*;
 

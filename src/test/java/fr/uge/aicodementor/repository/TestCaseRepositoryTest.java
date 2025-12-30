@@ -1,6 +1,8 @@
 package fr.uge.aicodementor.repository;
 
-import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.TestCase;
+import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.enums.Difficulty;
 import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.enums.Role;

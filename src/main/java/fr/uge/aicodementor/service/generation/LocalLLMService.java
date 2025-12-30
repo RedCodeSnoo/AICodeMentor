@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
 import fr.uge.aicodementor.enums.Language;
-import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
 import fr.uge.aicodementor.service.llm.LlamaClient;
+import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.slf4j.Logger;
@@ -21,49 +21,49 @@ import java.util.regex.Pattern;
 @ApplicationScoped
 @SuppressWarnings("unused") // Justification: Bean injecté par CDI via ses interfaces
 public class LocalLLMService implements
-  ExerciseRefiner,
-  HintProvider,
-  LLMStreamer,
-  ExerciseAssembler {
+        ExerciseRefiner,
+        HintProvider,
+        LLMStreamer,
+        ExerciseAssembler {
 
   private static final Logger logger = LoggerFactory.getLogger(LocalLLMService.class);
   private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```(?:java|python|javascript|js|c|cpp)?(.*?)```", Pattern.DOTALL);
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("(\\w+)\\s*\\(");
-
+  private static final String PROMPT_SKELETON = """
+          You are a Coding Architect. Output valid JSON.
+          Format: {"title":"...","description":"...","difficulty":"CALCULATED_LEVEL","language":"...","functionSignature":"...", "concepts": ["...", "..."]}
+          Constraint: Title and Description in FRENCH.
+          DIFFICULTY RULES:
+          - Analyze the algorithmic complexity.
+          - L1: Beginner (loops, if/else).
+          - L2: Intermediate (arrays, lists, basic objects).
+          - L3: Advanced (maps, sets, recursion, streams).
+          - M1: Expert (trees, graphs, dynamic programming).
+          
+          CODE CONSTRAINTS (functionSignature):
+          1. GENERAL RULE: If the exercise requires a custom data structure (e.g. Node), define it BEFORE the main function/class.
+          2. JAVA: Use Interface types (List, Map). Semicolons mandatory.
+          3. PYTHON: Use 'pass' for empty bodies.
+          4. C: Typedef struct BEFORE function.
+          5. JS: Function or class. No types.
+          """;
+  private static final String PROMPT_HINT_SYSTEM = """
+          Tu es un assistant pédagogique expert.
+          Ta mission: aider un étudiant bloqué avec un INDICE SUBTIL.
+          RÈGLES: 1 phrase max en FRANÇAIS. Pas de réponse directe.
+          """;
   private final ObjectMapper mapper = new ObjectMapper();
-
   @Inject
   @SuppressWarnings("unused") // Justification: Champ injecté par CDI
   private LlamaClient llmClient;
-
   @Inject
   @SuppressWarnings("unused") // Justification: Champ injecté par CDI
   private LanguageStrategyFactory strategyFactory;
 
-  private static final String PROMPT_SKELETON = """
-    You are a Coding Architect. Output valid JSON.
-    Format: {"title":"...","description":"...","difficulty":"CALCULATED_LEVEL","language":"...","functionSignature":"...", "concepts": ["...", "..."]}
-    Constraint: Title and Description in FRENCH.
-    DIFFICULTY RULES:
-    - Analyze the algorithmic complexity.
-    - L1: Beginner (loops, if/else).
-    - L2: Intermediate (arrays, lists, basic objects).
-    - L3: Advanced (maps, sets, recursion, streams).
-    - M1: Expert (trees, graphs, dynamic programming).
-    
-    CODE CONSTRAINTS (functionSignature):
-    1. GENERAL RULE: If the exercise requires a custom data structure (e.g. Node), define it BEFORE the main function/class.
-    2. JAVA: Use Interface types (List, Map). Semicolons mandatory.
-    3. PYTHON: Use 'pass' for empty bodies.
-    4. C: Typedef struct BEFORE function.
-    5. JS: Function or class. No types.
-    """;
-
-  private static final String PROMPT_HINT_SYSTEM = """
-    Tu es un assistant pédagogique expert.
-    Ta mission: aider un étudiant bloqué avec un INDICE SUBTIL.
-    RÈGLES: 1 phrase max en FRANÇAIS. Pas de réponse directe.
-    """;
+  private static String extractMethodName(String sig) {
+    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(sig, ""));
+    return matcher.find() ? matcher.group(1) : "";
+  }
 
   @Override
   public String modifyExercise(String targetType, String instruction, String currentContent, ExerciseContext context) {
@@ -120,20 +120,20 @@ public class LocalLLMService implements
     var cleanSolution = strategy.cleaner().cleanResult(extractCode(solutionCode), "SOLUTION");
 
     return new LLMGenerationResultDTO(
-      skeleton.title(), skeleton.description(), skeleton.difficulty(), skeleton.language(),
-      skeleton.functionSignature(), cleanSolution, skeleton.concepts(),
-      strategy.parser().parseTests(extractCode(testsCode))
+            skeleton.title(), skeleton.description(), skeleton.difficulty(), skeleton.language(),
+            skeleton.functionSignature(), cleanSolution, skeleton.concepts(),
+            strategy.parser().parseTests(extractCode(testsCode))
     );
   }
+
+
+  // --- PRIVATE HELPERS (Modification) ---
 
   @Override
   public String generateHint(String desc, String sol, String code, String fail, String err) {
     var prompt = "CTX: " + desc + "\nSOL: " + sol + "\nCODE: " + code + "\nFAIL: " + fail + "\nERR: " + err;
     return llmClient.generate(PROMPT_HINT_SYSTEM, prompt, 256, 0.7f).trim();
   }
-
-
-  // --- PRIVATE HELPERS (Modification) ---
 
   private String modifyTitle(String currentContent, String instruction) {
     var userPrompt = "Title: " + currentContent + "\nInstruction: " + instruction;
@@ -153,12 +153,14 @@ public class LocalLLMService implements
     var systemPrompt = strategy.testProvider().getTestPrompt(methodName, 3);
 
     var userPrompt = "Signature:\n" + context.signature() +
-      "\nDescription:\n" + context.description() +
-      "\nReference Solution:\n" + currentContent +
-      "\nInstruction:\nRegenerate ALL tests to match this solution. " + instruction;
+            "\nDescription:\n" + context.description() +
+            "\nReference Solution:\n" + currentContent +
+            "\nInstruction:\nRegenerate ALL tests to match this solution. " + instruction;
 
     return extractCode(llmClient.generate(systemPrompt, userPrompt, 4096, 0.5f));
   }
+
+  // --- PRIVATE HELPERS (Utils) ---
 
   private String applyStandardModification(String targetType, String instruction, String currentContent, ExerciseContext context) {
     var strategy = strategyFactory.get(context.language());
@@ -166,8 +168,6 @@ public class LocalLLMService implements
     var rawResult = llmClient.generate(promptInfo.system(), promptInfo.user(), 2048, 0.3f);
     return strategy.cleaner().cleanResult(extractCode(rawResult), targetType);
   }
-
-  // --- PRIVATE HELPERS (Utils) ---
 
   private JsonNode parseJsonSafe(String text) {
     if (text == null || text.isBlank()) return mapper.createObjectNode();
@@ -201,12 +201,12 @@ public class LocalLLMService implements
     json.path("concepts").forEach(n -> concepts.add(n.asText()));
 
     return new Skeleton(
-      json.path("title").asText("Exercice").trim(),
-      json.path("description").asText("").trim(),
-      json.path("difficulty").asText("L1").trim().toUpperCase(),
-      langStr.toUpperCase(),
-      sig,
-      concepts
+            json.path("title").asText("Exercice").trim(),
+            json.path("description").asText("").trim(),
+            json.path("difficulty").asText("L1").trim().toUpperCase(),
+            langStr.toUpperCase(),
+            sig,
+            concepts
     );
   }
 
@@ -223,15 +223,11 @@ public class LocalLLMService implements
     return text.replaceAll("```(?:java|python|javascript|js|c|cpp)?", "").replace("```", "").trim();
   }
 
-  private static String extractMethodName(String sig) {
-    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(sig, ""));
-    return matcher.find() ? matcher.group(1) : "";
-  }
-
   private String cleanFiller(String text) {
     return text == null ? "" : text.replaceAll("(?i)^(bien s[uû]r|voici|ok|d'accord).*?[:\\n]\\s*", "").replace("\"", "").trim();
   }
 
   private record Skeleton(String title, String description, String difficulty, String language,
-                          String functionSignature, List<String> concepts) {}
+                          String functionSignature, List<String> concepts) {
+  }
 }

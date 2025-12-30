@@ -1,6 +1,7 @@
 package fr.uge.aicodementor.repository;
 
-import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.enums.Difficulty;
 import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.enums.Role;
@@ -52,7 +53,7 @@ public class ExerciseRepositoryTest {
     var id = exo.getId();
 
     repository.delete(id);
-    
+
     assertTrue(repository.findById(id).isEmpty());
   }
 

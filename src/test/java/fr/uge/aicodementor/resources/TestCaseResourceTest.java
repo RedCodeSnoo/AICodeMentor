@@ -1,12 +1,16 @@
 package fr.uge.aicodementor.resources;
 
+import fr.uge.aicodementor.config.JacksonConfig;
 import fr.uge.aicodementor.dto.TestCaseResponseDTO;
-import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.TestCase;
+import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.enums.Difficulty;
 import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.enums.Role;
-import fr.uge.aicodementor.repository.*;
-import fr.uge.aicodementor.config.JacksonConfig;
+import fr.uge.aicodementor.repository.ExerciseRepository;
+import fr.uge.aicodementor.repository.TestCaseRepository;
+import fr.uge.aicodementor.repository.UserRepository;
 import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.client.WebTarget;

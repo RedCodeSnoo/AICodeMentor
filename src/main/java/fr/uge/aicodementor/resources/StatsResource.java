@@ -5,7 +5,10 @@ import fr.uge.aicodementor.repository.AnswerRepository;
 import fr.uge.aicodementor.repository.ExerciseRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.*;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -31,8 +34,10 @@ public class StatsResource {
 
   private static final Logger logger = LoggerFactory.getLogger(StatsResource.class);
 
-  @Inject private AnswerRepository answerRepository;
-  @Inject private ExerciseRepository exerciseRepository;
+  @Inject
+  private AnswerRepository answerRepository;
+  @Inject
+  private ExerciseRepository exerciseRepository;
 
   @GET
   @Path("/student/{userId}")
@@ -52,15 +57,15 @@ public class StatsResource {
 
   private StudentStatsDTO assembleStatsDTO(Long userId, long completed, long total) {
     return new StudentStatsDTO(
-      answerRepository.countByUserId(userId),
-      completed,
-      total,
-      computeCompletionRate(completed, total),
-      computeAverageAttempts(userId, completed),
-      computeCurrentStreak(userId),
-      answerRepository.countHintsUsedByUser(userId),
-      answerRepository.countSolvedByDifficulty(userId),
-      answerRepository.countSolvedByLanguage(userId)
+            answerRepository.countByUserId(userId),
+            completed,
+            total,
+            computeCompletionRate(completed, total),
+            computeAverageAttempts(userId, completed),
+            computeCurrentStreak(userId),
+            answerRepository.countHintsUsedByUser(userId),
+            answerRepository.countSolvedByDifficulty(userId),
+            answerRepository.countSolvedByLanguage(userId)
     );
   }
 

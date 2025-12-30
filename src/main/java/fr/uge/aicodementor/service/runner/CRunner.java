@@ -31,7 +31,50 @@ public class CRunner implements LanguageRunner {
 
   private static final Pattern GCC_ERROR_PATTERN = Pattern.compile(".*solution\\.c:(\\d+):(\\d+):\\s*(.*)");
   private static final Pattern FUNC_NAME_PATTERN = Pattern.compile("void\\s+([a-zA-Z0-9_]+)\\s*\\(");
-
+  private static final String C_HEADERS = """
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <math.h>
+          #include <stdbool.h>
+          #include <ctype.h>
+          #include <limits.h>
+          
+          """;
+  // MODIFICATION MAJEURE ICI DANS LE PRINT_ESCAPED
+  private static final String HARNESS_CODE = """
+          int current_passed = 1; char current_msg[512];
+          void my_assert_fail(const char* expr) { current_passed = 0; snprintf(current_msg, 512, "Assertion failed: %s", expr); }
+          
+          void check_int(long long a, long long e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Attendu: %lld, Reçu: %lld",e,a); } }
+          void check_double(double a, double e) { if (fabs(a-e)>0.0001) { current_passed=0; snprintf(current_msg,512,"Attendu: %f, Reçu: %f",e,a); } }
+          void check_str(const char* a, const char* e) { if (strcmp(a,e)!=0) { current_passed=0; snprintf(current_msg,512,"Attendu: \\"%s\\", Reçu: \\"%s\\"",e,a); } }
+          void check_ptr(void* a, void* e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Pointeur attendu: %p, Reçu: %p",e,a); } }
+          
+          #define assert_eq(act, ...) _Generic((act), \\
+            int:check_int, long:check_int, long long:check_int, \\
+            double:check_double, \\
+            char*:check_str, \\
+            default:check_ptr \\
+          )(act, __VA_ARGS__); if(!current_passed) return;
+          
+          #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
+          
+          // FIX JSON: Echappement manuel des caractères interdits en JSON (", \\n, \\r)
+          void print_escaped(const char* s) {
+              while(*s) {
+                  if(*s == '"') printf("\\\\\\\"");
+                  else if(*s == '\\n') printf(" "); // Remplace saut de ligne par espace
+                  else if(*s == '\\r') ;          // Ignore retour chariot
+                  else putchar(*s);
+                  s++;
+              }
+          }
+          """;
+  private static final String MAIN_TEST_BLOCK_TEMPLATE =
+          "{ current_passed=1; strcpy(current_msg,\"OK\"); %s(); " +
+                  "printf(\"{\\\"name\\\":\\\"%s\\\", \\\"passed\\\":%%s, \\\"msg\\\":\\\"\", current_passed?\"true\":\"false\"); " +
+                  "print_escaped(current_msg); printf(\"\\\"}\"); }%n";
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Override
@@ -156,7 +199,8 @@ public class CRunner implements LanguageRunner {
       } else {
         sb.append("Erreur Test/Système (Ligne ").append(lineNum).append("): ").append(msg).append("\n");
       }
-    } catch (NumberFormatException ignored) {}
+    } catch (NumberFormatException ignored) {
+    }
   }
 
   private SubmissionResultDTO parseOutput(String out, List<TestCase> tests) {
@@ -179,8 +223,8 @@ public class CRunner implements LanguageRunner {
 
   private SubmissionResultDTO mapResults(List<RawResult> raw, List<TestCase> tests) {
     var map = tests.stream()
-      .filter(t -> extractTestMethodName(t.getJunitCode()) != null)
-      .collect(Collectors.toMap(t -> extractTestMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
+            .filter(t -> extractTestMethodName(t.getJunitCode()) != null)
+            .collect(Collectors.toMap(t -> extractTestMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
 
     var dtos = raw.stream().map(r -> {
       var tc = map.get(r.name());
@@ -190,7 +234,7 @@ public class CRunner implements LanguageRunner {
     }).toList();
 
     var ok = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
-    return new SubmissionResultDTO(ok, ok?"SUCCESS":"FAILED", ok?"Bravo":"Echec", dtos);
+    return new SubmissionResultDTO(ok, ok ? "SUCCESS" : "FAILED", ok ? "Bravo" : "Echec", dtos);
   }
 
   private String extractTestMethodName(String code) {
@@ -205,56 +249,13 @@ public class CRunner implements LanguageRunner {
       walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
         if (!f.delete()) logger.debug("Fichier non supprimé: {}", f);
       });
-    } catch (IOException ignored) {}
+    } catch (IOException ignored) {
+    }
   }
 
-  private record GeneratedScript(String content, int lineOffset) {}
-  private record RawResult(String name, boolean passed, String msg) {}
+  private record GeneratedScript(String content, int lineOffset) {
+  }
 
-  private static final String C_HEADERS = """
-    #include <stdio.h>
-    #include <stdlib.h>
-    #include <string.h>
-    #include <math.h>
-    #include <stdbool.h>
-    #include <ctype.h>
-    #include <limits.h>
-
-    """;
-
-  // MODIFICATION MAJEURE ICI DANS LE PRINT_ESCAPED
-  private static final String HARNESS_CODE = """
-      int current_passed = 1; char current_msg[512];
-      void my_assert_fail(const char* expr) { current_passed = 0; snprintf(current_msg, 512, "Assertion failed: %s", expr); }
-      
-      void check_int(long long a, long long e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Attendu: %lld, Reçu: %lld",e,a); } }
-      void check_double(double a, double e) { if (fabs(a-e)>0.0001) { current_passed=0; snprintf(current_msg,512,"Attendu: %f, Reçu: %f",e,a); } }
-      void check_str(const char* a, const char* e) { if (strcmp(a,e)!=0) { current_passed=0; snprintf(current_msg,512,"Attendu: \\"%s\\", Reçu: \\"%s\\"",e,a); } }
-      void check_ptr(void* a, void* e) { if (a!=e) { current_passed=0; snprintf(current_msg,512,"Pointeur attendu: %p, Reçu: %p",e,a); } }
-
-      #define assert_eq(act, ...) _Generic((act), \\
-        int:check_int, long:check_int, long long:check_int, \\
-        double:check_double, \\
-        char*:check_str, \\
-        default:check_ptr \\
-      )(act, __VA_ARGS__); if(!current_passed) return;
-      
-      #define assert(expr) if(!(expr)) { my_assert_fail(#expr); return; }
-      
-      // FIX JSON: Echappement manuel des caractères interdits en JSON (", \\n, \\r)
-      void print_escaped(const char* s) {
-          while(*s) {
-              if(*s == '"') printf("\\\\\\\"");
-              else if(*s == '\\n') printf(" "); // Remplace saut de ligne par espace
-              else if(*s == '\\r') ;          // Ignore retour chariot
-              else putchar(*s);
-              s++;
-          }
-      }
-      """;
-
-  private static final String MAIN_TEST_BLOCK_TEMPLATE =
-    "{ current_passed=1; strcpy(current_msg,\"OK\"); %s(); " +
-      "printf(\"{\\\"name\\\":\\\"%s\\\", \\\"passed\\\":%%s, \\\"msg\\\":\\\"\", current_passed?\"true\":\"false\"); " +
-      "print_escaped(current_msg); printf(\"\\\"}\"); }%n";
+  private record RawResult(String name, boolean passed, String msg) {
+  }
 }

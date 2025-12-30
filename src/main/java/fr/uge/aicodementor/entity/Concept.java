@@ -1,6 +1,7 @@
 package fr.uge.aicodementor.entity;
 
 import jakarta.persistence.*;
+
 import java.util.Objects;
 
 @Entity
@@ -22,8 +23,13 @@ public class Concept {
     this.name = Objects.requireNonNull(name);
   }
 
-  public Long getId() { return id; }
-  public String getName() { return name; }
+  public Long getId() {
+    return id;
+  }
+
+  public String getName() {
+    return name;
+  }
 
   @Override
   public boolean equals(Object o) {

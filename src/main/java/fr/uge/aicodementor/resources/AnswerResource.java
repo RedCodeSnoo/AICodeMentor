@@ -1,9 +1,17 @@
 package fr.uge.aicodementor.resources;
 
-import fr.uge.aicodementor.dto.*;
+import fr.uge.aicodementor.dto.AnswerResponseDTO;
+import fr.uge.aicodementor.dto.CreateAnswerDTO;
+import fr.uge.aicodementor.dto.SubmissionResultDTO;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
-import fr.uge.aicodementor.entity.*;
-import fr.uge.aicodementor.repository.*;
+import fr.uge.aicodementor.entity.Answer;
+import fr.uge.aicodementor.entity.AnswerResult;
+import fr.uge.aicodementor.entity.Exercise;
+import fr.uge.aicodementor.entity.User;
+import fr.uge.aicodementor.repository.AnswerRepository;
+import fr.uge.aicodementor.repository.ExerciseRepository;
+import fr.uge.aicodementor.repository.TestCaseRepository;
+import fr.uge.aicodementor.repository.UserRepository;
 import fr.uge.aicodementor.service.MapperService;
 import fr.uge.aicodementor.service.execution.TestExecutionService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -33,13 +41,19 @@ public class AnswerResource {
 
   private static final Logger logger = LoggerFactory.getLogger(AnswerResource.class);
 
-  @Inject private ExerciseRepository exerciseRepository;
-  @Inject private AnswerRepository answerRepository;
-  @Inject private UserRepository userRepository;
-  @Inject private TestCaseRepository testCaseRepository;
-  @Inject private TestExecutionService testService;
+  @Inject
+  private ExerciseRepository exerciseRepository;
+  @Inject
+  private AnswerRepository answerRepository;
+  @Inject
+  private UserRepository userRepository;
+  @Inject
+  private TestCaseRepository testCaseRepository;
+  @Inject
+  private TestExecutionService testService;
 
-  @Inject private MapperService mapper;
+  @Inject
+  private MapperService mapper;
 
   @POST
   @Transactional
@@ -71,21 +85,21 @@ public class AnswerResource {
     logger.debug("Recherche dernière réponse - User: {}, Exo: {}", userId, exerciseId);
 
     return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
-      .map(mapper::toDto)
-      .map(dto -> Response.ok(dto).build())
-      .orElse(Response.status(Response.Status.NOT_FOUND).build());
+            .map(mapper::toDto)
+            .map(dto -> Response.ok(dto).build())
+            .orElse(Response.status(Response.Status.NOT_FOUND).build());
   }
 
   // --- Private Helpers ---
 
   private Exercise findExerciseOrThrow(Long id) {
     return exerciseRepository.findById(id)
-      .orElseThrow(() -> new NotFoundException("Exercice introuvable : " + id));
+            .orElseThrow(() -> new NotFoundException("Exercice introuvable : " + id));
   }
 
   private User findUserOrThrow(Long id) {
     return userRepository.findById(id)
-      .orElseThrow(() -> new NotFoundException("Utilisateur introuvable : " + id));
+            .orElseThrow(() -> new NotFoundException("Utilisateur introuvable : " + id));
   }
 
   private void saveAnswerWithResults(CreateAnswerDTO dto, User user, Exercise exercise, SubmissionResultDTO result) {
@@ -96,8 +110,8 @@ public class AnswerResource {
 
   private void attachResultsToAnswer(SubmissionResultDTO result, Answer answer) {
     result.results().stream()
-      .filter(testResult -> testResult.testCaseId() != null)
-      .forEach(testResult -> createAndLinkAnswerResult(testResult, answer));
+            .filter(testResult -> testResult.testCaseId() != null)
+            .forEach(testResult -> createAndLinkAnswerResult(testResult, answer));
   }
 
   private void createAndLinkAnswerResult(TestResultDTO testResult, Answer answer) {

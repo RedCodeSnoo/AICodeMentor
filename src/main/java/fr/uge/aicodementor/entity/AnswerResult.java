@@ -2,6 +2,7 @@ package fr.uge.aicodementor.entity;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
+
 import java.util.Objects;
 
 @Entity
@@ -51,12 +52,31 @@ public class AnswerResult {
     this.answer = Objects.requireNonNull(answer);
   }
 
-  public Long getId() { return id; }
-  public boolean isPassed() { return passed; }
-  public String getMessage() { return message; }
-  public String getHint() { return hint; }
-  public int getExecutionTimeMs() { return executionTimeMs; }
+  public Long getId() {
+    return id;
+  }
 
-  public TestCase getTestCase() { return testCase; }
-  public Answer getAnswer() { return answer; }
+  public boolean isPassed() {
+    return passed;
+  }
+
+  public String getMessage() {
+    return message;
+  }
+
+  public String getHint() {
+    return hint;
+  }
+
+  public int getExecutionTimeMs() {
+    return executionTimeMs;
+  }
+
+  public TestCase getTestCase() {
+    return testCase;
+  }
+
+  public Answer getAnswer() {
+    return answer;
+  }
 }

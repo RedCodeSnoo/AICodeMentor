@@ -31,7 +31,35 @@ public class JavaScriptRunner implements LanguageRunner {
 
   private static final Pattern JS_ERROR_PATTERN = Pattern.compile(".*solution\\.js:(\\d+)");
   private static final Pattern FUNC_NAME_PATTERN = Pattern.compile("function\\s+([a-zA-Z0-9_]+)\\s*\\(");
-
+  private static final String JS_HARNESS_TEMPLATE = """
+          
+          // --- CUSTOM RUNNER ---
+          function runTest(name, fn) {
+            try {
+              fn();
+              results.push({ name: name, passed: true, msg: 'OK' });
+            } catch (e) {
+              let msg = e.message;
+              if (e.code === 'ERR_ASSERTION' || e.operator) {
+                 msg = `Attendu: ${JSON.stringify(e.expected)}, Reçu: ${JSON.stringify(e.actual)}`;
+              }
+              results.push({ name: name, passed: false, msg: msg });
+            }
+          }
+          """;
+  // FIX: %n\ pour le formatage propre
+  private static final String JS_TEST_CALL_TEMPLATE = """
+          if (typeof %s === 'function') {%n\
+              runTest('%s', %s);%n\
+          } else {%n\
+              results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });%n\
+          }%n\
+          """;
+  private static final String JS_FOOTER = """
+          console.log('###RESULT_START###');
+          console.log(JSON.stringify(results));
+          console.log('###RESULT_END###');
+          """;
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Override
@@ -105,10 +133,10 @@ public class JavaScriptRunner implements LanguageRunner {
     sb.append(JS_HARNESS_TEMPLATE);
 
     tests.stream()
-      .map(t -> extractTestMethodName(t.getJunitCode()))
-      .filter(name -> !"unknown".equals(name))
-      // FIX VA_FORMAT_STRING: %n utilisé dans la template clean
-      .forEach(name -> sb.append(String.format(JS_TEST_CALL_TEMPLATE, name, name, name, name)));
+            .map(t -> extractTestMethodName(t.getJunitCode()))
+            .filter(name -> !"unknown".equals(name))
+            // FIX VA_FORMAT_STRING: %n utilisé dans la template clean
+            .forEach(name -> sb.append(String.format(JS_TEST_CALL_TEMPLATE, name, name, name, name)));
     sb.append(JS_FOOTER);
     return new GeneratedScript(sb.toString(), offset);
   }
@@ -133,11 +161,11 @@ public class JavaScriptRunner implements LanguageRunner {
 
   private SubmissionResultDTO mapResults(List<RawResult> rawResults, List<TestCase> tests) {
     var map = tests.stream()
-      .collect(Collectors.toMap(
-        t -> extractTestMethodName(t.getJunitCode()),
-        t -> t,
-        (e, _) -> e
-      ));
+            .collect(Collectors.toMap(
+                    t -> extractTestMethodName(t.getJunitCode()),
+                    t -> t,
+                    (e, _) -> e
+            ));
 
     var dtos = rawResults.stream().map(r -> {
       var tc = map.get(r.name());
@@ -171,7 +199,8 @@ public class JavaScriptRunner implements LanguageRunner {
           } else {
             line = line.replaceFirst(".*solution\\.js:\\d+", "Préambule");
           }
-        } catch (NumberFormatException ignored) {}
+        } catch (NumberFormatException ignored) {
+        }
       }
       sb.append(line).append("\n");
     });
@@ -188,42 +217,13 @@ public class JavaScriptRunner implements LanguageRunner {
       walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
         if (!f.delete()) logger.debug("Non supprimé : {}", f);
       });
-    } catch (IOException ignored) {}
+    } catch (IOException ignored) {
+    }
   }
 
-  private record RawResult(String name, boolean passed, String msg) {}
-  private record GeneratedScript(String content, int lineOffset) {}
+  private record RawResult(String name, boolean passed, String msg) {
+  }
 
-
-  private static final String JS_HARNESS_TEMPLATE = """
-    
-    // --- CUSTOM RUNNER ---
-    function runTest(name, fn) {
-      try {
-        fn();
-        results.push({ name: name, passed: true, msg: 'OK' });
-      } catch (e) {
-        let msg = e.message;
-        if (e.code === 'ERR_ASSERTION' || e.operator) {
-           msg = `Attendu: ${JSON.stringify(e.expected)}, Reçu: ${JSON.stringify(e.actual)}`;
-        }
-        results.push({ name: name, passed: false, msg: msg });
-      }
-    }
-    """;
-
-  // FIX: %n\ pour le formatage propre
-  private static final String JS_TEST_CALL_TEMPLATE = """
-    if (typeof %s === 'function') {%n\
-        runTest('%s', %s);%n\
-    } else {%n\
-        results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });%n\
-    }%n\
-    """;
-
-  private static final String JS_FOOTER = """
-    console.log('###RESULT_START###');
-    console.log(JSON.stringify(results));
-    console.log('###RESULT_END###');
-    """;
+  private record GeneratedScript(String content, int lineOffset) {
+  }
 }

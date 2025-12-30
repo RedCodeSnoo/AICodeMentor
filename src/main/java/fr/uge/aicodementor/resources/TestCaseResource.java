@@ -30,9 +30,12 @@ import java.util.Objects;
 public class TestCaseResource {
   private static final Logger logger = LoggerFactory.getLogger(TestCaseResource.class);
 
-  @Inject private ExerciseRepository exerciseRepository;
-  @Inject private TestCaseRepository testCaseRepository;
-  @Inject private MapperService mapper;
+  @Inject
+  private ExerciseRepository exerciseRepository;
+  @Inject
+  private TestCaseRepository testCaseRepository;
+  @Inject
+  private MapperService mapper;
 
   @GET
   @Path("/exercise/{id}")
@@ -45,8 +48,8 @@ public class TestCaseResource {
 
     var exercise = findExerciseOrThrow(exerciseId);
     var testCaseResponseDTOs = testCaseRepository.findByExercise(exercise).stream()
-      .map(mapper::toDto)
-      .toList();
+            .map(mapper::toDto)
+            .toList();
 
     logger.info("Successfully retrieved {} test cases for exercise ID: {}", testCaseResponseDTOs.size(), exerciseId);
     return Response.ok(testCaseResponseDTOs).build();
@@ -56,9 +59,9 @@ public class TestCaseResource {
 
   private Exercise findExerciseOrThrow(Long id) {
     return exerciseRepository.findById(id)
-      .orElseThrow(() -> {
-        logger.warn("Exercise not found with ID: {}", id);
-        return new NotFoundException("Exercise not found with ID: " + id);
-      });
+            .orElseThrow(() -> {
+              logger.warn("Exercise not found with ID: {}", id);
+              return new NotFoundException("Exercise not found with ID: " + id);
+            });
   }
 }
