@@ -1,7 +1,7 @@
 package fr.uge.aicodementor.service.execution;
 
 import fr.uge.aicodementor.dto.SubmissionResultDTO;
-import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.entity.TestCase;
 import fr.uge.aicodementor.service.runner.LanguageRunner;
 import jakarta.enterprise.context.ApplicationScoped;

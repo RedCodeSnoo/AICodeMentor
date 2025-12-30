@@ -4,7 +4,7 @@ import fr.uge.aicodementor.entity.Concept;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
-import io.helidon.microprofile.tests.junit5.HelidonTest;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 
 import static org.junit.jupiter.api.Assertions.*;
 

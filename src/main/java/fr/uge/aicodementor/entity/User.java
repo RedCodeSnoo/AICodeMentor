@@ -1,5 +1,6 @@
 package fr.uge.aicodementor.entity;
 
+import fr.uge.aicodementor.enums.Role;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;

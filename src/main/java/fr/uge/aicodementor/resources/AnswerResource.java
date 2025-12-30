@@ -4,6 +4,7 @@ import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.dto.SubmissionResultDTO.TestResultDTO;
 import fr.uge.aicodementor.entity.*;
 import fr.uge.aicodementor.repository.*;
+import fr.uge.aicodementor.service.MapperService;
 import fr.uge.aicodementor.service.execution.TestExecutionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -38,6 +39,8 @@ public class AnswerResource {
   @Inject private TestCaseRepository testCaseRepository;
   @Inject private TestExecutionService testService;
 
+  @Inject private MapperService mapper;
+
   @POST
   @Transactional
   @Operation(summary = "Soumet une réponse à un exercice")
@@ -68,7 +71,7 @@ public class AnswerResource {
     logger.debug("Recherche dernière réponse - User: {}, Exo: {}", userId, exerciseId);
 
     return answerRepository.findLatestByExerciseAndUser(exerciseId, userId)
-      .map(AnswerResponseDTO::fromEntity)
+      .map(mapper::toDto)
       .map(dto -> Response.ok(dto).build())
       .orElse(Response.status(Response.Status.NOT_FOUND).build());
   }
@@ -103,6 +106,7 @@ public class AnswerResource {
       var hint = Objects.requireNonNullElse(testResult.hint(), "Pas d'indice.");
       var answerResult = new AnswerResult(testResult.passed(), message, hint, 0, testCase, answer);
       answer.internalAddResult(answerResult);
+      testCase.internalAddAnswerResult(answerResult);
     });
   }
 }

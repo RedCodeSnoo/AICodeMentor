@@ -2,9 +2,12 @@ package fr.uge.aicodementor.resources;
 
 import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
+import fr.uge.aicodementor.enums.Role;
 import fr.uge.aicodementor.repository.*;
 import fr.uge.aicodementor.config.JacksonConfig;
-import io.helidon.microprofile.tests.junit5.HelidonTest;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;

@@ -1,5 +1,8 @@
 package fr.uge.aicodementor.entity;
 
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
+import fr.uge.aicodementor.enums.Role;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -69,7 +72,7 @@ class AnswerResultTest {
     assertThrows(IllegalArgumentException.class, () -> new AnswerResult(true, "M", "H", -100, tc, answer));
   }
 
-  // Le constructeur doit automatiquement ajouter ce résultat aux listes des parents
+
   @Test
   void testSideEffectsOnParents() {
     var u = new User("u", "f", "l", Role.STUDENT);
@@ -83,6 +86,8 @@ class AnswerResultTest {
     assertTrue(tc.getAnswerResults().isEmpty());
 
     var res = new AnswerResult(true, "M", "H", 10, tc, answer);
+    answer.internalAddResult(res);
+    tc.internalAddAnswerResult(res);
 
     // Vérifie que le résultat a été ajouté à la réponse parente
     assertEquals(1, answer.getResults().size());

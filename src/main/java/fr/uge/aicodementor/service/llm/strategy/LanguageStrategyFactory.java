@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.service.llm.strategy;
 
-import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.enums.Language;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 

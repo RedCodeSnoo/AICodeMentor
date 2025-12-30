@@ -1,16 +1,17 @@
 package fr.uge.aicodementor.repository;
 
 import fr.uge.aicodementor.entity.*;
-import io.helidon.microprofile.tests.junit5.HelidonTest;
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
+import fr.uge.aicodementor.enums.Role;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,7 +201,9 @@ public class AnswerRepositoryTest {
     var tc = new TestCase("jt", 1, true, e);
     entityManager.persist(tc);
 
-    new AnswerResult(true, "m", "Indice utile", 10, tc, answer);
+    var result = new AnswerResult(true, "m", "Indice utile", 10, tc, answer);
+    answer.internalAddResult(result);
+    entityManager.persist(result);
 
     assertEquals(1L, repository.countHintsUsedByUser(s.getId()));
   }

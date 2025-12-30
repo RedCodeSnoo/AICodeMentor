@@ -4,6 +4,7 @@ import fr.uge.aicodementor.dto.CreateUserDTO;
 import fr.uge.aicodementor.dto.UserResponseDTO;
 import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.repository.UserRepository;
+import fr.uge.aicodementor.service.MapperService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -35,6 +36,9 @@ public class UserResource {
   @Inject
   private UserRepository userRepository;
 
+  @Inject
+  private MapperService mapper;
+
   @POST
   @Transactional
   @Operation(summary = "Créer un nouvel utilisateur")
@@ -62,7 +66,7 @@ public class UserResource {
 
     logger.info("User created successfully: {} ({})", savedUser.getEmail(), savedUser.getRole());
     return Response.status(Response.Status.CREATED)
-      .entity(UserResponseDTO.fromEntity(savedUser))
+      .entity(mapper.toDto(savedUser))
       .build();
   }
 
@@ -73,7 +77,7 @@ public class UserResource {
     logger.info("Fetching all users");
 
     var userResponseDTOs = userRepository.findAll().stream()
-      .map(UserResponseDTO::fromEntity)
+      .map(mapper::toDto)
       .toList();
 
     return Response.ok(userResponseDTOs).build();

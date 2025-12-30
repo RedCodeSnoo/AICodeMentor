@@ -1,5 +1,8 @@
 package fr.uge.aicodementor.entity;
 
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
+import fr.uge.aicodementor.enums.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

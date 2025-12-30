@@ -4,6 +4,7 @@ import fr.uge.aicodementor.dto.TestCaseResponseDTO;
 import fr.uge.aicodementor.entity.Exercise;
 import fr.uge.aicodementor.repository.ExerciseRepository;
 import fr.uge.aicodementor.repository.TestCaseRepository;
+import fr.uge.aicodementor.service.MapperService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -31,6 +32,7 @@ public class TestCaseResource {
 
   @Inject private ExerciseRepository exerciseRepository;
   @Inject private TestCaseRepository testCaseRepository;
+  @Inject private MapperService mapper;
 
   @GET
   @Path("/exercise/{id}")
@@ -43,7 +45,7 @@ public class TestCaseResource {
 
     var exercise = findExerciseOrThrow(exerciseId);
     var testCaseResponseDTOs = testCaseRepository.findByExercise(exercise).stream()
-      .map(TestCaseResponseDTO::fromEntity)
+      .map(mapper::toDto)
       .toList();
 
     logger.info("Successfully retrieved {} test cases for exercise ID: {}", testCaseResponseDTOs.size(), exerciseId);

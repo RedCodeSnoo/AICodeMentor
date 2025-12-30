@@ -1,15 +1,15 @@
 package fr.uge.aicodementor.repository;
 
 import fr.uge.aicodementor.entity.*;
-import io.helidon.microprofile.tests.junit5.HelidonTest;
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
+import fr.uge.aicodementor.enums.Role;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
-import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.service.llm.strategy.LanguageStrategy;
 import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
 import fr.uge.aicodementor.service.llm.LlamaClient;
@@ -17,15 +17,12 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 @ApplicationScoped
 @SuppressWarnings("unused") // Justification: Bean injecté par CDI via ses interfaces
 public class LocalLLMService implements
-  ExerciseGenerator,
   ExerciseRefiner,
   HintProvider,
   LLMStreamer,
@@ -71,30 +68,6 @@ public class LocalLLMService implements
     """;
 
   @Override
-  public LLMGenerationResultDTO generateExercise(String prompt, Language language) {
-    Objects.requireNonNull(prompt);
-    Objects.requireNonNull(language);
-    var strategy = strategyFactory.get(language);
-
-    try (var scope = Executors.newVirtualThreadPerTaskExecutor()) {
-      var skeleton = generateSkeleton(prompt, language);
-
-      var solutionFuture = scope.submit(() -> generateSolution(skeleton, strategy));
-      var testsFuture = scope.submit(() -> generateTests(skeleton, strategy));
-
-      return new LLMGenerationResultDTO(
-        skeleton.title(), skeleton.description(), skeleton.difficulty(), language.name(),
-        skeleton.functionSignature(), solutionFuture.get(), skeleton.concepts(), testsFuture.get()
-      );
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new RuntimeException("Génération interrompue", e);
-    } catch (ExecutionException e) {
-      throw new RuntimeException("Echec de la génération asynchrone", e.getCause());
-    }
-  }
-
-  @Override
   public String modifyExercise(String targetType, String instruction, String currentContent, ExerciseContext context) {
     Objects.requireNonNull(targetType);
     Objects.requireNonNull(instruction);
@@ -116,7 +89,7 @@ public class LocalLLMService implements
     Objects.requireNonNull(onToken);
 
     if (step == GenerationStep.SKELETON) {
-      llmClient.stream(PROMPT_SKELETON, "Subject: " + input + "\nLanguage: " + language, onToken);
+      llmClient.stream(PROMPT_SKELETON, "Subject: " + input + "\nLanguage: " + language, 0.1f, onToken);
       return;
     }
 
@@ -125,10 +98,10 @@ public class LocalLLMService implements
     var strategy = strategyFactory.get(language);
 
     if (step == GenerationStep.SOLUTION) {
-      llmClient.stream(strategy.solutionProvider().getSolutionPrompt(), userPrompt, onToken);
+      llmClient.stream(strategy.solutionProvider().getSolutionPrompt(), userPrompt, 0.4f, onToken);
     } else if (step == GenerationStep.TESTS) {
       var methodName = extractMethodName(skeleton.functionSignature());
-      llmClient.stream(strategy.testProvider().getTestPrompt(methodName, 3), userPrompt, onToken);
+      llmClient.stream(strategy.testProvider().getTestPrompt(methodName, 3), userPrompt, 0.5f, onToken);
     }
   }
 

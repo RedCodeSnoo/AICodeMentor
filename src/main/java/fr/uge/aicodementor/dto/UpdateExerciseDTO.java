@@ -1,8 +1,8 @@
 package fr.uge.aicodementor.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import fr.uge.aicodementor.entity.Difficulty;
-import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
 import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)

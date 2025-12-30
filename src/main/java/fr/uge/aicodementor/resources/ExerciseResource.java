@@ -3,7 +3,10 @@ package fr.uge.aicodementor.resources;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.*;
 import fr.uge.aicodementor.entity.*;
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
 import fr.uge.aicodementor.repository.*;
+import fr.uge.aicodementor.service.MapperService;
 import fr.uge.aicodementor.service.execution.TestExecutionService;
 import fr.uge.aicodementor.service.generation.*;
 import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
@@ -27,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
@@ -55,7 +59,6 @@ public class ExerciseResource {
 
   @Inject private ExerciseRepository exerciseRepository;
   @Inject private UserRepository userRepository;
-  @Inject private ExerciseGenerator exerciseGenerator;
   @Inject private LLMStreamer llmStreamer;
   @Inject private ExerciseAssembler exerciseAssembler;
   @Inject private ExerciseRefiner exerciseRefiner;
@@ -67,6 +70,8 @@ public class ExerciseResource {
   @Inject private LanguageStrategyFactory strategyFactory;
 
   @Inject private ExerciseResource self;
+
+  @Inject private MapperService mapperService;
 
   private static final Object STATIC_SAVE_LOCK = new Object();
 
@@ -141,7 +146,7 @@ public class ExerciseResource {
     var savedExercise = exerciseRepository.save(newExercise);
     saveTestCases(savedExercise, result.testCases());
     entityManager.flush();
-    return ExerciseResponseDTO.fromEntity(savedExercise);
+    return mapperService.toDto(savedExercise);
   }
 
   private void validateExerciseData(LLMGenerationResultDTO result) {
@@ -216,7 +221,7 @@ public class ExerciseResource {
   public Response getTeacherExercises(@PathParam("teacherId") Long teacherId) {
     Objects.requireNonNull(teacherId);
     var list = exerciseRepository.findByTeacherId(teacherId).stream()
-      .map(ExerciseResponseDTO::fromEntity).toList();
+      .map(mapperService::toDto).toList();
     return Response.ok(list).build();
   }
 
@@ -234,7 +239,7 @@ public class ExerciseResource {
   @APIResponse(responseCode = "200", description = "Liste de tous les exercices")
   public Response getAllExercises() {
     var list = exerciseRepository.findAll().stream()
-      .map(ExerciseResponseDTO::fromEntity).toList();
+      .map(mapperService::toDto).toList();
     return Response.ok(list).build();
   }
 
@@ -246,7 +251,7 @@ public class ExerciseResource {
   public Response getById(@PathParam("id") Long id) {
     Objects.requireNonNull(id);
     return exerciseRepository.findById(id)
-      .map(ExerciseResponseDTO::fromEntity)
+      .map(mapperService::toDto)
       .map(dto -> Response.ok(dto).build())
       .orElse(Response.status(Response.Status.NOT_FOUND).build());
   }
@@ -281,7 +286,7 @@ public class ExerciseResource {
     saveConcepts(exercise, updateDTO.concepts());
     exercise.clearTestCases();
     saveTestCasesFromDto(exercise, updateDTO.testCases());
-    return Response.ok(ExerciseResponseDTO.fromEntity(exercise)).build();
+    return Response.ok(mapperService.toDto(exercise)).build();
   }
 
   // --- Private Utilities: Streaming ---
@@ -514,6 +519,8 @@ public class ExerciseResource {
   }
 
   private static class ExerciseGenerationException extends RuntimeException {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public ExerciseGenerationException(String message) {
       super(message);
     }

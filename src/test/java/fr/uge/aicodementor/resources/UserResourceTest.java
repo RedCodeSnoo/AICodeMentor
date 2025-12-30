@@ -2,11 +2,11 @@ package fr.uge.aicodementor.resources;
 
 import fr.uge.aicodementor.dto.CreateUserDTO;
 import fr.uge.aicodementor.dto.UserResponseDTO;
-import fr.uge.aicodementor.entity.Role;
+import fr.uge.aicodementor.enums.Role;
 import fr.uge.aicodementor.entity.User;
 import fr.uge.aicodementor.repository.UserRepository;
 import fr.uge.aicodementor.config.JacksonConfig;
-import io.helidon.microprofile.tests.junit5.HelidonTest;
+import io.helidon.microprofile.testing.junit5.HelidonTest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;

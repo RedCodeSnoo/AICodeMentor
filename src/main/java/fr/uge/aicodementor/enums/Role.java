@@ -1,4 +1,4 @@
-package fr.uge.aicodementor.entity;
+package fr.uge.aicodementor.enums;
 
 public enum Role {
   STUDENT,

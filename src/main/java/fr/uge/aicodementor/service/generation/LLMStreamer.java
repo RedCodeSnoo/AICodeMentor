@@ -1,6 +1,6 @@
 package fr.uge.aicodementor.service.generation;
 
-import fr.uge.aicodementor.entity.Language;
+import fr.uge.aicodementor.enums.Language;
 
 import java.util.function.Consumer;
 

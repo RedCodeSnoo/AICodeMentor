@@ -1,5 +1,7 @@
 package fr.uge.aicodementor.entity;
 
+import fr.uge.aicodementor.enums.Difficulty;
+import fr.uge.aicodementor.enums.Language;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;

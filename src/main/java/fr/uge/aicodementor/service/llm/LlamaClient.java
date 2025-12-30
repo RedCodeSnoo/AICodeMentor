@@ -95,9 +95,9 @@ public class LlamaClient {
     return executeInference(formattedPrompt, maxTokens, temperature, null);
   }
 
-  public void stream(String systemPrompt, String userPrompt, Consumer<String> onToken) {
+  public void stream(String systemPrompt, String userPrompt, float temperature, Consumer<String> onToken) {
     var formattedPrompt = formatChatPrompt(systemPrompt, userPrompt);
-    executeInference(formattedPrompt, 4096, 0.4f, onToken);
+    executeInference(formattedPrompt, 4096, temperature, onToken);
   }
 
   private String formatChatPrompt(String systemPrompt, String userPrompt) {
