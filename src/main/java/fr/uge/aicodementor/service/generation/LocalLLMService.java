@@ -4,9 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.uge.aicodementor.dto.LLMGenerationResultDTO;
-import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
 import fr.uge.aicodementor.enums.Language;
-import fr.uge.aicodementor.service.llm.strategy.LanguageStrategy;
 import fr.uge.aicodementor.service.llm.strategy.LanguageStrategyFactory;
 import fr.uge.aicodementor.service.llm.LlamaClient;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -134,26 +132,6 @@ public class LocalLLMService implements
     return llmClient.generate(PROMPT_HINT_SYSTEM, prompt, 256, 0.7f).trim();
   }
 
-  // --- PRIVATE HELPERS (Generation) ---
-
-  private Skeleton generateSkeleton(String prompt, Language language) {
-    var userPrompt = "Subject: " + prompt + "\nLanguage: " + language;
-    var jsonSkeleton = llmClient.generate(PROMPT_SKELETON, userPrompt, 1500, 0.1f);
-    return mapJsonToSkeleton(parseJsonSafe(jsonSkeleton));
-  }
-
-  private String generateSolution(Skeleton skeleton, LanguageStrategy strategy) {
-    var userPrompt = "Sig:\n" + skeleton.functionSignature() + "\nDesc:\n" + skeleton.description();
-    var rawCode = extractCode(llmClient.generate(strategy.solutionProvider().getSolutionPrompt(), userPrompt, 2048, 0.4f));
-    return strategy.cleaner().cleanResult(rawCode, "SOLUTION");
-  }
-
-  private List<TestCaseDTO> generateTests(Skeleton skeleton, LanguageStrategy strategy) {
-    var methodName = extractMethodName(skeleton.functionSignature());
-    var userPrompt = "Sig:\n" + skeleton.functionSignature() + "\nDesc:\n" + skeleton.description();
-    var rawResult = llmClient.generate(strategy.testProvider().getTestPrompt(methodName, 3), userPrompt, 4096, 0.5f);
-    return strategy.parser().parseTests(extractCode(rawResult));
-  }
 
   // --- PRIVATE HELPERS (Modification) ---
 
