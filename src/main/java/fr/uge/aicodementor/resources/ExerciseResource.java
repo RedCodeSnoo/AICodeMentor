@@ -151,8 +151,8 @@ public class ExerciseResource {
     logger.info("Transaction active: Sauvegarde exercice '{}'", result.title());
     saveConcepts(newExercise, result.concepts());
     var savedExercise = exerciseRepository.save(newExercise);
-    saveTestCases(savedExercise, result.testCases());
     entityManager.flush();
+    saveTestCases(savedExercise, result.testCases());
     return mapperService.toDto(savedExercise);
   }
 
