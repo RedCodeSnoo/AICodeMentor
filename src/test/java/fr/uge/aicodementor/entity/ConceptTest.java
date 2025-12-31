@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ConceptTest {
 
-  // Teste la création d'un concept valide et vérifie que le nom est bien stocké
+  // Vérifie la création d'un concept valide et vérifie que le nom est bien stocké.
   @Test
-  void testCreateValidConcept() {
+  void shouldCreateValidConceptWithCorrectName() {
     var name = "name";
     var concept = new Concept(name);
 
@@ -16,30 +16,30 @@ class ConceptTest {
     assertEquals(name, concept.getName());
   }
 
-  // Teste que le constructeur par défaut (obligatoire pour JPA) permet d'instancier l'objet sans erreur
+  // Vérifie que le constructeur par défaut instancie l'objet sans erreur.
   @Test
-  void testDefaultConstructor() {
+  void shouldInitializeDefaultConstructorCorrectly() {
     var concept = new Concept();
 
     assertNull(concept.getId());
     assertNull(concept.getName());
   }
 
+  // Vérifie le contrat equals et hashCode basé sur le nom du concept.
   @Test
-  void testEqualsAndHashCode() {
-    var c1 = new Concept("Boucles");
-    var c2 = new Concept("Boucles");
-    var c3 = new Concept("Tableaux");
+  void shouldRespectEqualsAndHashCodeContract() {
+    var concept1 = new Concept("Boucles");
+    var concept2 = new Concept("Boucles");
+    var concept3 = new Concept("Tableaux");
 
-    assertEquals(c1, c2);
-    assertNotEquals(c1, c3);
-
-    assertEquals(c1.hashCode(), c2.hashCode());
+    assertEquals(concept1, concept2);
+    assertNotEquals(concept1, concept3);
+    assertEquals(concept1.hashCode(), concept2.hashCode());
   }
 
-  // Teste que le constructeur rejette un nom null pour garantir l'intégrité des données
+  // Vérifie que le constructeur rejette un nom null.
   @Test
-  void testConstructorRejectNull() {
+  void shouldThrowNullPointerExceptionWhenCreatingConceptWithNullName() {
     assertThrows(NullPointerException.class, () -> new Concept(null));
   }
 }

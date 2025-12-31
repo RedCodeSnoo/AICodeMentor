@@ -22,8 +22,6 @@ public class AnswerRepositoryTest {
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager entityManager;
 
-  // --- Helpers pour créer les dépendances rapidement dans les tests ---
-
   private User createStudent(String email) {
     var user = new User(email, "First", "Last", Role.STUDENT);
     entityManager.persist(user);
@@ -37,21 +35,20 @@ public class AnswerRepositoryTest {
   }
 
   private Exercise createExercise(User prof, String title, Difficulty diff, Language lang) {
-    var exo = new Exercise(title, "Desc", diff, lang, "sig()", "code", prof);
-    exo.setPublished(true);
-    entityManager.persist(exo);
-    return exo;
+    var exercise = new Exercise(title, "Desc", diff, lang, "sig()", "code", prof);
+    exercise.setPublished(true);
+    entityManager.persist(exercise);
+    return exercise;
   }
 
-  // --- TESTS ---
-
+  // Vérifie la sauvegarde d'une réponse et sa récupération correcte par ID.
   @Test
   @Transactional
-  void testSaveAndFindById() {
-    var s = createStudent("s1@u.fr");
-    var e = createExercise(createProf("p1@u.fr"), "Exo1", Difficulty.L1, Language.JAVA);
+  void shouldSaveAndFindAnswerById() {
+    var student = createStudent("s1@u.fr");
+    var exercise = createExercise(createProf("p1@u.fr"), "Exo1", Difficulty.L1, Language.JAVA);
 
-    var answer = new Answer("code", "SUCCESS", "Feedback", s, e);
+    var answer = new Answer("code", "SUCCESS", "Feedback", student, exercise);
     var saved = repository.save(answer);
 
     assertNotNull(saved.getId());
@@ -60,160 +57,172 @@ public class AnswerRepositoryTest {
     assertEquals("code", found.get().getCode());
   }
 
+  // Vérifie la suppression d'une réponse de la base de données.
   @Test
   @Transactional
-  void testDelete() {
-    var s = createStudent("s2@u.fr");
-    var e = createExercise(createProf("p2@u.fr"), "Exo2", Difficulty.L1, Language.JAVA);
-    var answer = repository.save(new Answer("code", "SUCCESS", "FB", s, e));
-    var id = answer.getId();
+  void shouldDeleteAnswer() {
+    var student = createStudent("s2@u.fr");
+    var exercise = createExercise(createProf("p2@u.fr"), "Exo2", Difficulty.L1, Language.JAVA);
+    var answer = repository.save(new Answer("code", "SUCCESS", "FB", student, exercise));
+    var answerId = answer.getId();
 
-    repository.delete(id);
+    repository.delete(answerId);
 
-    assertTrue(repository.findById(id).isEmpty());
+    assertTrue(repository.findById(answerId).isEmpty());
   }
 
+  // Vérifie que l'on peut récupérer toutes les réponses enregistrées.
   @Test
   @Transactional
-  void testFindAll() {
-    var s = createStudent("s3@u.fr");
-    var e = createExercise(createProf("p3@u.fr"), "Exo3", Difficulty.L1, Language.JAVA);
-    repository.save(new Answer("c1", "SUCCESS", "FB", s, e));
-    repository.save(new Answer("c2", "SUCCESS", "FB", s, e));
+  void shouldFindAllAnswers() {
+    var student = createStudent("s3@u.fr");
+    var exercise = createExercise(createProf("p3@u.fr"), "Exo3", Difficulty.L1, Language.JAVA);
+    repository.save(new Answer("c1", "SUCCESS", "FB", student, exercise));
+    repository.save(new Answer("c2", "SUCCESS", "FB", student, exercise));
 
-    var all = repository.findAll();
-    assertTrue(all.size() >= 2);
+    var allAnswers = repository.findAll();
+    assertTrue(allAnswers.size() >= 2);
   }
 
+  // Vérifie que la mise à jour d'un indice (hint) sur un résultat de réponse est bien persistée.
   @Test
   @Transactional
-  void testSaveHint() {
-    var s = createStudent("s4@u.fr");
-    var e = createExercise(createProf("p4@u.fr"), "Exo4", Difficulty.L1, Language.JAVA);
-    var answer = repository.save(new Answer("code", "SUCCESS", "FB", s, e));
+  void shouldUpdateHintForAnswerResult() {
+    var student = createStudent("s4@u.fr");
+    var exercise = createExercise(createProf("p4@u.fr"), "Exo4", Difficulty.L1, Language.JAVA);
+    var answer = repository.save(new Answer("code", "SUCCESS", "FB", student, exercise));
 
-    var tc = new TestCase("junit", 1, true, e);
-    entityManager.persist(tc);
+    var testCase = new TestCase("junit", 1, true, exercise);
+    entityManager.persist(testCase);
 
-    var res = new AnswerResult(true, "msg", "old hint", 10, tc, answer);
-    entityManager.persist(res);
+    var result = new AnswerResult(true, "msg", "old hint", 10, testCase, answer);
+    entityManager.persist(result);
 
-    repository.saveHint(res.getId(), "new hint");
+    repository.saveHint(result.getId(), "new hint");
 
     entityManager.clear();
-    var updated = entityManager.find(AnswerResult.class, res.getId());
-    assertEquals("new hint", updated.getHint());
+    var updatedResult = entityManager.find(AnswerResult.class, result.getId());
+    assertEquals("new hint", updatedResult.getHint());
   }
 
+  // Vérifie la récupération de la dernière réponse soumise par un étudiant pour un exercice donné.
   @Test
   @Transactional
-  void testFindLatestByExerciseAndUser() {
-    var s = createStudent("s5@u.fr");
-    var e = createExercise(createProf("p5@u.fr"), "Exo5", Difficulty.L1, Language.JAVA);
-    repository.save(new Answer("v1", "FAILED", "FB", s, e));
-    repository.save(new Answer("v2", "SUCCESS", "FB", s, e));
+  void shouldFindLatestAnswerByExerciseAndUser() {
+    var student = createStudent("s5@u.fr");
+    var exercise = createExercise(createProf("p5@u.fr"), "Exo5", Difficulty.L1, Language.JAVA);
+    repository.save(new Answer("v1", "FAILED", "FB", student, exercise));
+    repository.save(new Answer("v2", "SUCCESS", "FB", student, exercise));
 
-    var latest = repository.findLatestByExerciseAndUser(e.getId(), s.getId());
+    var latest = repository.findLatestByExerciseAndUser(exercise.getId(), student.getId());
     assertTrue(latest.isPresent());
     assertEquals("v2", latest.get().getCode());
   }
 
+  // Vérifie le comptage total des réponses soumises par un utilisateur.
   @Test
   @Transactional
-  void testCountByUserId() {
-    var s = createStudent("s6@u.fr");
-    var e = createExercise(createProf("p6@u.fr"), "Exo6", Difficulty.L1, Language.JAVA);
-    repository.save(new Answer("c1", "SUCCESS", "FB", s, e));
-    repository.save(new Answer("c2", "SUCCESS", "FB", s, e));
+  void shouldCountAnswersByUser() {
+    var student = createStudent("s6@u.fr");
+    var exercise = createExercise(createProf("p6@u.fr"), "Exo6", Difficulty.L1, Language.JAVA);
+    repository.save(new Answer("c1", "SUCCESS", "FB", student, exercise));
+    repository.save(new Answer("c2", "SUCCESS", "FB", student, exercise));
 
-    assertEquals(2L, repository.countByUserId(s.getId()));
+    assertEquals(2L, repository.countByUserId(student.getId()));
   }
 
+  // Vérifie le comptage des exercices uniques résolus (status SUCCESS) par un utilisateur.
   @Test
   @Transactional
-  void testCountDistinctExercisesSolvedByUser() {
-    var s = createStudent("s7@u.fr");
-    var p = createProf("p7@u.fr");
-    var e1 = createExercise(p, "Exo7-1", Difficulty.L1, Language.JAVA);
-    var e2 = createExercise(p, "Exo7-2", Difficulty.L1, Language.JAVA);
+  void shouldCountDistinctSolvedExercisesByUser() {
+    var student = createStudent("s7@u.fr");
+    var prof = createProf("p7@u.fr");
+    var exercise1 = createExercise(prof, "Exo7-1", Difficulty.L1, Language.JAVA);
+    var exercise2 = createExercise(prof, "Exo7-2", Difficulty.L1, Language.JAVA);
 
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e1));
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e1)); // Doublon sur le même exo
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e2));
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise1));
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise1)); // Doublon, ne doit pas compter double
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise2));
 
-    assertEquals(2L, repository.countDistinctExercisesSolvedByUser(s.getId()));
+    assertEquals(2L, repository.countDistinctExercisesSolvedByUser(student.getId()));
   }
 
+  // Vérifie l'agrégation des exercices résolus par difficulté.
   @Test
   @Transactional
-  void testCountSolvedByDifficulty() {
-    var s = createStudent("s8@u.fr");
-    var e = createExercise(createProf("p8@u.fr"), "Exo8", Difficulty.L3, Language.JAVA);
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e));
+  void shouldCountSolvedExercisesByDifficulty() {
+    var student = createStudent("s8@u.fr");
+    var exercise = createExercise(createProf("p8@u.fr"), "Exo8", Difficulty.L3, Language.JAVA);
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise));
 
-    var stats = repository.countSolvedByDifficulty(s.getId());
+    var stats = repository.countSolvedByDifficulty(student.getId());
     assertEquals(1L, stats.get("L3"));
   }
 
+  // Vérifie l'agrégation des exercices résolus par langage.
   @Test
   @Transactional
-  void testCountSolvedByLanguage() {
-    var s = createStudent("s9@u.fr");
-    var e = createExercise(createProf("p9@u.fr"), "Exo9", Difficulty.L1, Language.JAVASCRIPT);
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e));
+  void shouldCountSolvedExercisesByLanguage() {
+    var student = createStudent("s9@u.fr");
+    var exercise = createExercise(createProf("p9@u.fr"), "Exo9", Difficulty.L1, Language.JAVASCRIPT);
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise));
 
-    var stats = repository.countSolvedByLanguage(s.getId());
+    var stats = repository.countSolvedByLanguage(student.getId());
     assertEquals(1L, stats.get("JAVASCRIPT"));
   }
 
+  // Vérifie le calcul du nombre total de tentatives pour les exercices qui ont finalement été résolus.
   @Test
   @Transactional
-  void testCountTotalAttemptsForSolvedExercises() {
-    var s = createStudent("s10@u.fr");
-    var e = createExercise(createProf("p10@u.fr"), "Exo10", Difficulty.L1, Language.JAVA);
+  void shouldCountTotalAttemptsForSolvedExercises() {
+    var student = createStudent("s10@u.fr");
+    var exercise = createExercise(createProf("p10@u.fr"), "Exo10", Difficulty.L1, Language.JAVA);
 
-    repository.save(new Answer("v1", "FAILED", "FB", s, e));
-    repository.save(new Answer("v2", "SUCCESS", "FB", s, e));
+    repository.save(new Answer("v1", "FAILED", "FB", student, exercise));
+    repository.save(new Answer("v2", "SUCCESS", "FB", student, exercise));
 
-    assertEquals(2L, repository.countTotalAttemptsForSolvedExercises(s.getId()));
+    assertEquals(2L, repository.countTotalAttemptsForSolvedExercises(student.getId()));
   }
 
+  // Vérifie la récupération des dates d'activité (jours où une réponse a été soumise).
   @Test
   @Transactional
-  void testFindActivityDates() {
-    var s = createStudent("s11@u.fr");
-    var e = createExercise(createProf("p11@u.fr"), "Exo11", Difficulty.L1, Language.JAVA);
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e));
+  void shouldFindActivityDatesForUser() {
+    var student = createStudent("s11@u.fr");
+    var exercise = createExercise(createProf("p11@u.fr"), "Exo11", Difficulty.L1, Language.JAVA);
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise));
 
-    var dates = repository.findActivityDates(s.getId());
+    var dates = repository.findActivityDates(student.getId());
     assertFalse(dates.isEmpty());
   }
 
+  // Vérifie le comptage du nombre d'indices utilisés (hint non null) par un utilisateur.
   @Test
   @Transactional
-  void testCountHintsUsedByUser() {
-    var s = createStudent("s12@u.fr");
-    var e = createExercise(createProf("p12@u.fr"), "Exo12", Difficulty.L1, Language.JAVA);
-    var answer = repository.save(new Answer("c", "SUCCESS", "FB", s, e));
+  void shouldCountHintsUsedByUser() {
+    var student = createStudent("s12@u.fr");
+    var exercise = createExercise(createProf("p12@u.fr"), "Exo12", Difficulty.L1, Language.JAVA);
+    var answer = repository.save(new Answer("c", "SUCCESS", "FB", student, exercise));
 
-    var tc = new TestCase("jt", 1, true, e);
-    entityManager.persist(tc);
+    var testCase = new TestCase("jt", 1, true, exercise);
+    entityManager.persist(testCase);
 
-    var result = new AnswerResult(true, "m", "Indice utile", 10, tc, answer);
+    var result = new AnswerResult(true, "m", "Indice utile", 10, testCase, answer);
     answer.internalAddResult(result);
     entityManager.persist(result);
 
-    assertEquals(1L, repository.countHintsUsedByUser(s.getId()));
+    assertEquals(1L, repository.countHintsUsedByUser(student.getId()));
   }
 
+  // Vérifie la récupération de la liste des IDs des exercices résolus par l'utilisateur.
   @Test
   @Transactional
-  void testFindSolvedExerciseIdsByUser() {
-    var s = createStudent("s13@u.fr");
-    var e = createExercise(createProf("p13@u.fr"), "Exo13", Difficulty.L1, Language.JAVA);
-    repository.save(new Answer("c", "SUCCESS", "FB", s, e));
+  void shouldFindSolvedExerciseIdsByUser() {
+    var student = createStudent("s13@u.fr");
+    var exercise = createExercise(createProf("p13@u.fr"), "Exo13", Difficulty.L1, Language.JAVA);
+    repository.save(new Answer("c", "SUCCESS", "FB", student, exercise));
 
-    var ids = repository.findSolvedExerciseIdsByUser(s.getId());
-    assertTrue(ids.contains(e.getId()));
+    var solvedIds = repository.findSolvedExerciseIdsByUser(student.getId());
+    assertTrue(solvedIds.contains(exercise.getId()));
   }
 }

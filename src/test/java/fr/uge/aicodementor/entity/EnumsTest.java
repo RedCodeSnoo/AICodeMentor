@@ -13,8 +13,7 @@ class EnumsTest {
 
   // Vérifie que l'ordre des difficultés est respecté (important pour le tri des exercices).
   @Test
-  void testDifficultyOrder() {
-    // On ignore les warnings car on veut tester explicitement l'ordre défini dans l'Enum
+  void shouldRespectDifficultyOrder() {
     //noinspection ConstantValue
     assertTrue(Difficulty.L1.compareTo(Difficulty.L2) < 0);
     //noinspection ConstantValue
@@ -25,22 +24,23 @@ class EnumsTest {
     assertTrue(Difficulty.M1.compareTo(Difficulty.M2) < 0);
   }
 
-  // Vérifie que les rôles existent.
+  // Vérifie que les rôles requis par l'application existent.
   @Test
-  void testRoleValues() {
+  void shouldContainRequiredRoles() {
     assertNotNull(Role.valueOf("STUDENT"));
     assertNotNull(Role.valueOf("TEACHER"));
   }
 
-  // Vérifie que les langages (même optionnels) sont bien définis.
+  // Vérifie que tous les langages définis sont valides (non nuls).
   @ParameterizedTest
   @EnumSource(Language.class)
-  void testAllLanguagesArePresent(Language language) {
+  void shouldContainValidLanguages(Language language) {
     assertNotNull(language);
   }
 
+  // Vérifie que l'enum rejette un nom de langage invalide.
   @Test
-  void testLanguageRejectInvalidName() {
+  void shouldThrowExceptionForInvalidLanguage() {
     assertThrows(IllegalArgumentException.class, () -> Language.valueOf("RUBY"));
   }
 }

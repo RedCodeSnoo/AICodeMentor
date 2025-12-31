@@ -23,77 +23,81 @@ public class ExerciseRepositoryTest {
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager entityManager;
 
-  // --- Helper interne ---
   private User createTeacher(String email) {
-    var prof = new User(email, "Prof", "Test", Role.TEACHER);
-    entityManager.persist(prof);
-    return prof;
+    var teacher = new User(email, "Prof", "Test", Role.TEACHER);
+    entityManager.persist(teacher);
+    return teacher;
   }
 
+  // Vérifie la sauvegarde d'un exercice et sa récupération correcte par ID avec ses relations.
   @Test
   @Transactional
-  void testSaveAndFindById() {
-    var prof = createTeacher("p1@u.fr");
-    var exo = new Exercise("Calcul", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
+  void shouldSaveAndFindExerciseById() {
+    var teacher = createTeacher("p1@u.fr");
+    var exercise = new Exercise("Calcul", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", teacher);
 
-    var saved = repository.save(exo); // Test save
+    var saved = repository.save(exercise);
     assertNotNull(saved.getId());
 
-    var found = repository.findById(saved.getId()); // Test findById
+    var found = repository.findById(saved.getId());
     assertTrue(found.isPresent());
     assertEquals("Calcul", found.get().getTitle());
     assertEquals("Prof", found.get().getCreatedBy().getFirstName());
   }
 
+  // Vérifie qu'un exercice supprimé n'est plus accessible via son ID.
   @Test
   @Transactional
-  void testDelete() {
-    var prof = createTeacher("p2@u.fr");
-    var exo = repository.save(new Exercise("A supprimer", "D", Difficulty.L1, Language.JAVA, "s", "s", prof));
-    var id = exo.getId();
+  void shouldDeleteExercise() {
+    var teacher = createTeacher("p2@u.fr");
+    var exercise = repository.save(new Exercise("A supprimer", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher));
+    var exerciseId = exercise.getId();
 
-    repository.delete(id);
+    repository.delete(exerciseId);
 
-    assertTrue(repository.findById(id).isEmpty());
+    assertTrue(repository.findById(exerciseId).isEmpty());
   }
 
+  // Vérifie que l'on peut récupérer tous les exercices présents en base.
   @Test
   @Transactional
-  void testFindAll() {
-    var prof = createTeacher("p3@u.fr");
-    repository.save(new Exercise("Exo A", "D", Difficulty.L1, Language.JAVA, "s", "s", prof));
-    repository.save(new Exercise("Exo B", "D", Difficulty.L1, Language.JAVA, "s", "s", prof));
+  void shouldFindAllExercises() {
+    var teacher = createTeacher("p3@u.fr");
+    repository.save(new Exercise("Exo A", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher));
+    repository.save(new Exercise("Exo B", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher));
 
-    var all = repository.findAll();
-    assertTrue(all.size() >= 2);
+    var allExercises = repository.findAll();
+    assertTrue(allExercises.size() >= 2);
   }
 
+  // Vérifie que l'on peut filtrer les exercices par l'identifiant de leur créateur (enseignant).
   @Test
   @Transactional
-  void testFindByTeacherId() {
-    var prof1 = createTeacher("prof1@u.fr");
-    var prof2 = createTeacher("prof2@u.fr");
+  void shouldFindExercisesByTeacherId() {
+    var teacher1 = createTeacher("prof1@u.fr");
+    var teacher2 = createTeacher("prof2@u.fr");
 
-    repository.save(new Exercise("Exo Prof 1", "D", Difficulty.L1, Language.JAVA, "s", "s", prof1));
-    repository.save(new Exercise("Exo Prof 2", "D", Difficulty.L1, Language.JAVA, "s", "s", prof2));
+    repository.save(new Exercise("Exo Prof 1", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher1));
+    repository.save(new Exercise("Exo Prof 2", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher2));
 
-    var results = repository.findByTeacherId(prof1.getId());
+    var results = repository.findByTeacherId(teacher1.getId());
     assertEquals(1, results.size());
     assertEquals("Exo Prof 1", results.getFirst().getTitle());
   }
 
+  // Vérifie que la méthode de comptage ne prend en compte que les exercices marqués comme publiés.
   @Test
   @Transactional
-  void testCountPublishedExercises() {
-    var prof = createTeacher("p4@u.fr");
+  void shouldCountOnlyPublishedExercises() {
+    var teacher = createTeacher("p4@u.fr");
 
-    var e1 = new Exercise("Publié", "D", Difficulty.L1, Language.JAVA, "s", "s", prof);
-    e1.setPublished(true);
-    repository.save(e1);
+    var published = new Exercise("Publié", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher);
+    published.setPublished(true);
+    repository.save(published);
 
-    var e2 = new Exercise("Brouillon", "D", Difficulty.L1, Language.JAVA, "s", "s", prof);
-    e2.setPublished(false);
-    repository.save(e2);
+    var draft = new Exercise("Brouillon", "D", Difficulty.L1, Language.JAVA, "s", "s", teacher);
+    draft.setPublished(false);
+    repository.save(draft);
 
     var count = repository.countPublishedExercises();
     assertTrue(count >= 1);

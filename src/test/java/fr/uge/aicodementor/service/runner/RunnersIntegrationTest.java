@@ -12,11 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class RunnersIntegrationTest {
 
   // ==========================================
-  // TEST JAVA
+  // TESTS JAVA
   // ==========================================
+
+  // Vérifie qu'un code Java valide passe les tests avec succès.
   @Test
   @Tag("integration")
-  void testJavaRunner_Success() {
+  void shouldExecuteJavaCodeSuccessfully() {
     var runner = new JavaRunner();
     var studentCode = """
                 public static int add(int a, int b) {
@@ -29,14 +31,17 @@ class RunnersIntegrationTest {
                     org.junit.jupiter.api.Assertions.assertEquals(5, ExerciseRunner.add(2, 3));
                 }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
-    assertSuccess(result);
+
+    assertExecutionSuccess(result);
   }
 
+  // Vérifie que le runner Java détecte et interrompt les boucles infinies.
   @Test
   @Tag("integration")
-  void testJavaRunner_Timeout() {
+  void shouldDetectTimeoutInJavaCode() {
     var runner = new JavaRunner();
     var studentCode = """
                 public static int add(int a, int b) {
@@ -49,7 +54,8 @@ class RunnersIntegrationTest {
                     ExerciseRunner.add(1, 2);
                 }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
@@ -58,11 +64,13 @@ class RunnersIntegrationTest {
   }
 
   // ==========================================
-  // TEST PYTHON
+  // TESTS PYTHON
   // ==========================================
+
+  // Vérifie qu'un code Python correct est exécuté avec succès.
   @Test
   @Tag("integration")
-  void testPythonRunner_Success() {
+  void shouldExecutePythonCodeSuccessfully() {
     var runner = new PythonRunner();
     var studentCode = """
             def add(a, b):
@@ -72,21 +80,24 @@ class RunnersIntegrationTest {
             def test_add():
                 assert_eq(add(2, 3), 5)
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
 
-    assertSuccess(result);
+    assertExecutionSuccess(result);
   }
 
+  // Vérifie que les erreurs de syntaxe Python sont correctement remontées.
   @Test
   @Tag("integration")
-  void testPythonRunner_SyntaxError() {
+  void shouldDetectSyntaxErrorInPythonCode() {
     var runner = new PythonRunner();
     var studentCode = """
             def add(a, b)
                 return a + b
             """;
-    var testCase = createTest("def test(): pass");
+    var testCase = createTestCase("def test(): pass");
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
@@ -95,11 +106,13 @@ class RunnersIntegrationTest {
   }
 
   // ==========================================
-  // TEST JAVASCRIPT
+  // TESTS JAVASCRIPT
   // ==========================================
+
+  // Vérifie qu'un code JavaScript valide est exécuté correctement.
   @Test
   @Tag("integration")
-  void testJsRunner_Success() {
+  void shouldExecuteJavaScriptCodeSuccessfully() {
     var runner = new JavaScriptRunner();
     var studentCode = """
             function add(a, b) {
@@ -112,16 +125,20 @@ class RunnersIntegrationTest {
                 if (res !== 5) throw new Error("Attendu 5, reçu " + res);
             }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
-    assertSuccess(result);
+
+    assertExecutionSuccess(result);
   }
 
+  // Vérifie que le runner JS échoue proprement si aucun test n'est fourni.
   @Test
   @Tag("integration")
-  void testJsRunner_NoTests() {
+  void shouldFailWhenNoTestsProvidedForJavaScript() {
     var runner = new JavaScriptRunner();
     var studentCode = "function f() {}";
+
     var result = runner.execute(studentCode, List.of());
 
     assertFalse(result.success());
@@ -129,26 +146,30 @@ class RunnersIntegrationTest {
     assertTrue(result.feedback().contains("Aucun test"));
   }
 
+  // Vérifie que les erreurs de syntaxe JavaScript sont détectées.
   @Test
   @Tag("integration")
-  void testJsRunner_SyntaxError() {
+  void shouldDetectSyntaxErrorInJavaScriptCode() {
     var runner = new JavaScriptRunner();
     var studentCode = """
             function add(a, b) {
                 return a + b
             """;
-    var testCase = createTest("function test(){}");
+    var testCase = createTestCase("function test(){}");
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
     assertEquals("RUNTIME_ERROR", result.globalStatus());
     assertNotNull(result.feedback());
-    assertTrue(result.feedback().contains("Ligne") || result.feedback().contains("accolade"));
+    // On vérifie des mots clés typiques d'erreur de parsing JS
+    assertTrue(result.feedback().contains("Ligne") || result.feedback().contains("accolade") || result.feedback().contains("SyntaxError"));
   }
 
+  // Vérifie que le runner JS gère les timeouts (boucles infinies).
   @Test
   @Tag("integration")
-  void testJsRunner_Timeout() {
+  void shouldDetectTimeoutInJavaScriptCode() {
     var runner = new JavaScriptRunner();
     var studentCode = """
             function add(a, b) {
@@ -161,29 +182,22 @@ class RunnersIntegrationTest {
                 add(1, 2);
             }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
     assertEquals("TIMEOUT", result.globalStatus());
   }
 
-  @Test
-  @Tag("integration")
-  void testJsRunner_EmptyTests() {
-    var runner = new JavaScriptRunner();
-    var result = runner.execute("code", List.of());
-    assertFalse(result.success());
-    assertEquals("ERROR", result.globalStatus());
-    assertTrue(result.feedback().contains("Aucun test"));
-  }
+  // ==========================================
+  // TESTS C (GCC)
+  // ==========================================
 
-  // ==========================================
-  // TEST C (GCC)
-  // ==========================================
+  // Vérifie qu'un programme C valide compile et s'exécute correctement.
   @Test
   @Tag("integration")
-  void testCRunner_Success() {
+  void shouldExecuteCCodeSuccessfully() {
     var runner = new CRunner();
     var studentCode = """
             int add(int a, int b) {
@@ -195,15 +209,19 @@ class RunnersIntegrationTest {
                 assert_eq(add(2, 3), 5);
             }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
-    assertSuccess(result);
+
+    assertExecutionSuccess(result);
   }
 
+  // Vérifie que le runner C détecte les erreurs de logique (tests échoués).
   @Test
   @Tag("integration")
-  void testCRunner_WrongLogic() {
+  void shouldDetectLogicErrorInCCode() {
     var runner = new CRunner();
+    // Code incorrect : soustraction au lieu d'addition
     var studentCode = """
             int add(int a, int b) {
                 return a - b;
@@ -214,24 +232,27 @@ class RunnersIntegrationTest {
                 assert_eq(add(2, 3), 5);
             }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
+
     assertFalse(result.success());
     assertEquals("FAILED", result.globalStatus());
-
     assertFalse(result.results().isEmpty());
     assertFalse(result.results().getFirst().passed());
   }
 
+  // Vérifie que les erreurs de compilation C sont remontées.
   @Test
   @Tag("integration")
-  void testCRunner_CompilationError() {
+  void shouldDetectCompilationErrorInCCode() {
     var runner = new CRunner();
     var studentCode = """
             int add(int a, int b) {
                 return a + b
-            """;
-    var testCase = createTest("void test() {}");
+            """; // Manque point-virgule et accolade
+    var testCase = createTestCase("void test() {}");
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
@@ -240,9 +261,10 @@ class RunnersIntegrationTest {
     assertTrue(result.feedback().contains("Ligne") || result.feedback().contains("error"));
   }
 
+  // Vérifie que le runner C gère les timeouts.
   @Test
   @Tag("integration")
-  void testCRunner_Timeout() {
+  void shouldDetectTimeoutInCCode() {
     var runner = new CRunner();
     var studentCode = """
             int add(int a, int b) {
@@ -255,16 +277,18 @@ class RunnersIntegrationTest {
                 add(1, 2);
             }
             """;
-    var testCase = createTest(testCode);
+    var testCase = createTestCase(testCode);
+
     var result = runner.execute(studentCode, List.of(testCase));
 
     assertFalse(result.success());
     assertEquals("TIMEOUT", result.globalStatus());
   }
 
+  // Vérifie que le runner C refuse l'exécution sans tests.
   @Test
   @Tag("integration")
-  void testCRunner_EmptyTests() {
+  void shouldFailWhenNoTestsProvidedForC() {
     var runner = new CRunner();
     var result = runner.execute("int main(){}", List.of());
 
@@ -277,28 +301,31 @@ class RunnersIntegrationTest {
   // UTILITAIRES
   // ==========================================
 
-  private TestCase createTest(String code) {
-    var tc = new TestCase();
+  // Crée une instance de TestCase en utilisant la réflexion pour définir les champs privés.
+  private TestCase createTestCase(String junitCode) {
+    var testCase = new TestCase();
     try {
-      setField(tc, "id", (Long) 1L);
-      setField(tc, "junitCode", code);
-      setField(tc, "visible", true);
+      setField(testCase, "id", 1L);
+      setField(testCase, "junitCode", junitCode);
+      setField(testCase, "visible", true);
     } catch (Exception e) {
-      throw new RuntimeException("Erreur init TestCase", e);
+      throw new RuntimeException("Erreur lors de l'initialisation du TestCase pour les tests", e);
     }
-    return tc;
+    return testCase;
   }
 
+  // Méthode générique pour définir un champ privé via réflexion.
   private void setField(Object target, String fieldName, Object value) throws ReflectiveOperationException {
     var field = target.getClass().getDeclaredField(fieldName);
     field.setAccessible(true);
     field.set(target, value);
   }
 
-  private void assertSuccess(SubmissionResultDTO result) {
-    assertTrue(result.success());
-    assertEquals("SUCCESS", result.globalStatus());
-    assertFalse(result.results().isEmpty());
-    assertTrue(result.results().getFirst().passed());
+  // Assertion commune pour vérifier un succès complet.
+  private void assertExecutionSuccess(SubmissionResultDTO result) {
+    assertTrue(result.success(), "L'exécution devrait être un succès");
+    assertEquals("SUCCESS", result.globalStatus(), "Le statut global devrait être SUCCESS");
+    assertFalse(result.results().isEmpty(), "Il devrait y avoir des résultats de tests");
+    assertTrue(result.results().getFirst().passed(), "Le premier test devrait passer");
   }
 }

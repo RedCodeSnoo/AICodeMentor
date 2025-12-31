@@ -9,81 +9,78 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TestCaseTest {
 
-  // Teste la création d'un TestCase valide et vérifie l'initialisation des champs simples et des relations
+  // Vérifie la création d'un TestCase valide et l'initialisation des champs simples et des relations.
   @Test
-  void testCreateValidTestCase() {
+  void shouldCreateValidTestCaseWithCorrectFields() {
     var prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-    var ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
-    var ar = new AnswerResult();
+    var exercise = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
 
     var code = "@Test void t() {}";
     var index = 1;
     var visible = true;
-    var tc = new TestCase(code, index, visible, ex);
+    var testCase = new TestCase(code, index, visible, exercise);
 
-    assertNull(tc.getId()); // ID null avant persistence
-    assertEquals(code, tc.getJunitCode());
-    assertEquals(index, tc.getOrderIndex());
-    assertTrue(tc.isVisible());
-    assertEquals(ex, tc.getExercise());
-    assertTrue(tc.getAnswerResults().isEmpty());
+    assertNull(testCase.getId());
+    assertEquals(code, testCase.getJunitCode());
+    assertEquals(index, testCase.getOrderIndex());
+    assertTrue(testCase.isVisible());
+    assertEquals(exercise, testCase.getExercise());
+    assertTrue(testCase.getAnswerResults().isEmpty());
   }
 
-  // Teste le constructeur par défaut requis par JPA pour s'assurer qu'il ne plante pas
+  // Vérifie que le constructeur par défaut initialise correctement la liste des résultats.
   @Test
-  void testDefaultConstructor() {
-    var tc = new TestCase();
+  void shouldInitializeDefaultConstructorCorrectly() {
+    var testCase = new TestCase();
 
-    assertNull(tc.getId());
-    assertNull(tc.getJunitCode());
-    assertNull(tc.getExercise());
-    assertNotNull(tc.getAnswerResults()); // La liste doit être initialisée
-    assertTrue(tc.getAnswerResults().isEmpty());
+    assertNull(testCase.getId());
+    assertNull(testCase.getJunitCode());
+    assertNull(testCase.getExercise());
+    assertNotNull(testCase.getAnswerResults());
+    assertTrue(testCase.getAnswerResults().isEmpty());
   }
 
-  // Teste que le constructeur rejette les paramètres nuls pour garantir la robustesse
+  // Vérifie que le constructeur rejette les paramètres nuls.
   @Test
-  void testConstructorRejectNulls() {
+  void shouldThrowNullPointerExceptionWhenCreatingTestCaseWithNulls() {
     var prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-    var ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
+    var exercise = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
 
-    assertThrows(NullPointerException.class, () -> new TestCase(null, 1, true, ex));
+    assertThrows(NullPointerException.class, () -> new TestCase(null, 1, true, exercise));
     assertThrows(NullPointerException.class, () -> new TestCase("code", 1, true, null));
   }
 
-  // Teste l'encapsulation de la liste des résultats (doit être immuable depuis l'extérieur)
+  // Vérifie l'encapsulation de la liste des résultats (doit être immuable depuis l'extérieur).
   @Test
-  void testAnswerResultsEncapsulation() {
+  void shouldPreventModificationOfAnswerResultsList() {
     var prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-    var ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
-    var tc = new TestCase("code", 1, true, ex);
+    var exercise = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
+    var testCase = new TestCase("code", 1, true, exercise);
 
-    var results = tc.getAnswerResults();
+    var results = testCase.getAnswerResults();
     var fakeResult = new AnswerResult();
 
-    // Lambda expression pour vérifier que l'ajout est interdit
     assertThrows(UnsupportedOperationException.class, () -> results.add(fakeResult));
   }
 
-  // Teste la méthode package-private utilisée par AnswerResult pour la cohérence bidirectionnelle
+  // Vérifie que la méthode interne ajoute bien l'élément pour maintenir la cohérence bidirectionnelle.
   @Test
-  void testInternalAddAnswerResult() {
+  void shouldAddAnswerResultViaInternalMethod() {
     var prof = new User("prof@uge.fr", "Prof", "X", Role.TEACHER);
-    var ex = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
-    var tc = new TestCase("code", 1, true, ex);
-    var res = new AnswerResult();
+    var exercise = new Exercise("Exo 1", "Desc", Difficulty.L1, Language.JAVA, "void f()", "{}", prof);
+    var testCase = new TestCase("code", 1, true, exercise);
+    var result = new AnswerResult();
 
-    // On vérifie que la méthode ajoute bien l'élément à la liste interne
-    tc.internalAddAnswerResult(res);
+    testCase.internalAddAnswerResult(result);
 
-    assertEquals(1, tc.getAnswerResults().size());
-    assertTrue(tc.getAnswerResults().contains(res));
+    assertEquals(1, testCase.getAnswerResults().size());
+    assertTrue(testCase.getAnswerResults().contains(result));
   }
 
-  // Teste que la méthode interne rejette les nulls
+  // Vérifie que la méthode interne rejette l'ajout de null.
   @Test
-  void testInternalAddRejectNull() {
-    var tc = new TestCase();
-    assertThrows(NullPointerException.class, () -> tc.internalAddAnswerResult(null));
+  void shouldThrowNullPointerExceptionWhenInternalAddingNullResult() {
+    var testCase = new TestCase();
+    assertThrows(NullPointerException.class, () -> testCase.internalAddAnswerResult(null));
   }
 }

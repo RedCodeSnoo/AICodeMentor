@@ -21,9 +21,10 @@ public class UserRepositoryTest {
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager entityManager;
 
+  // Vérifie le cycle de vie complet d'un utilisateur : création, recherche par ID et suppression.
   @Test
   @Transactional
-  void testUserLifecycle() {
+  void shouldManageUserLifecycle() {
     var user = new User("unique@uge.fr", "Alice", "Test", Role.STUDENT);
     var saved = repository.save(user);
     assertNotNull(saved.getId());
@@ -36,21 +37,23 @@ public class UserRepositoryTest {
     assertTrue(repository.findById(saved.getId()).isEmpty());
   }
 
+  // Vérifie que l'on peut récupérer la liste de tous les utilisateurs enregistrés.
   @Test
   @Transactional
-  void testFindAll() {
+  void shouldFindAllUsers() {
     repository.save(new User("user1@uge.fr", "U1", "T", Role.STUDENT));
     repository.save(new User("user2@uge.fr", "U2", "T", Role.TEACHER));
 
-    var all = repository.findAll();
-    assertTrue(all.size() >= 2);
+    var allUsers = repository.findAll();
+    assertTrue(allUsers.size() >= 2);
 
-    assertTrue(all.stream().anyMatch(u -> u.getEmail().equals("user1@uge.fr")));
+    assertTrue(allUsers.stream().anyMatch(u -> u.getEmail().equals("user1@uge.fr")));
   }
 
+  // Vérifie que la base de données lève une exception si on tente de créer deux utilisateurs avec le même email.
   @Test
   @Transactional
-  void testDuplicateEmailConstraint() {
+  void shouldThrowExceptionOnDuplicateEmail() {
     var user1 = new User("duplicate@uge.fr", "Alice", "A", Role.STUDENT);
     repository.save(user1);
 

@@ -14,9 +14,10 @@ class ConceptRepositoryTest {
   @Inject
   ConceptRepository repository;
 
+  // Vérifie que l'on peut sauvegarder un concept et le retrouver via son nom exact.
   @Test
   @Transactional
-  void testSaveAndFindByName() {
+  void shouldSaveAndFindConceptByName() {
     var newConcept = new Concept("Polymorphisme");
     repository.save(newConcept);
 
@@ -29,8 +30,9 @@ class ConceptRepositoryTest {
     assertEquals(newConcept.getId(), found.get().getId());
   }
 
+  // Vérifie que la recherche par nom retourne un Optional vide si le concept n'existe pas.
   @Test
-  void testFindByNameNotFound() {
+  void shouldReturnEmptyForUnknownConcept() {
     var found = repository.findByName("Inexistant");
     assertTrue(found.isEmpty());
   }

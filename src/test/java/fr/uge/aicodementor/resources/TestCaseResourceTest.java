@@ -26,10 +26,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @HelidonTest
 public class TestCaseResourceTest {
 
-  @SuppressWarnings("CdiInjectionPointsInspection")
   @Inject
   private WebTarget target;
-
   @Inject
   private UserRepository userRepository;
   @Inject
@@ -42,38 +40,39 @@ public class TestCaseResourceTest {
     target.register(JacksonConfig.class);
   }
 
+  // Vérifie la récupération de tous les cas de test associés à un exercice donné.
   @Test
-  void testGetByExercise() {
-    var prof = new User("prof_tc@u.fr", "Jean", "P", Role.TEACHER);
-    userRepository.save(prof);
+  void shouldRetrieveTestCasesForExercise() {
+    var teacher = new User("prof_tc@u.fr", "Jean", "P", Role.TEACHER);
+    userRepository.save(teacher);
 
-    var exo = new Exercise("Exo Tests", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
-    exerciseRepository.save(exo);
+    var exercise = new Exercise("Exo Tests", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", teacher);
+    exerciseRepository.save(exercise);
 
-    var tc = new TestCase("assertEquals(2, sum(1,1));", 1, true, exo);
-    testCaseRepository.save(tc);
+    var testCase = new TestCase("assertEquals(2, sum(1,1));", 1, true, exercise);
+    testCaseRepository.save(testCase);
 
-    try (var response = target.path("/api/testcases/exercise/" + exo.getId())
-            .request(MediaType.APPLICATION_JSON)
-            .get()) {
+    try (var response = target.path("/api/testcases/exercise/" + exercise.getId())
+      .request(MediaType.APPLICATION_JSON)
+      .get()) {
 
       assertEquals(200, response.getStatus());
 
-      var list = response.readEntity(new GenericType<List<TestCaseResponseDTO>>() {
-      });
+      var testCases = response.readEntity(new GenericType<List<TestCaseResponseDTO>>() {});
 
-      assertFalse(list.isEmpty());
-      assertEquals(1, list.size());
-      assertEquals("assertEquals(2, sum(1,1));", list.getFirst().junitCode());
-      assertTrue(list.getFirst().visible());
+      assertFalse(testCases.isEmpty());
+      assertEquals(1, testCases.size());
+      assertEquals("assertEquals(2, sum(1,1));", testCases.getFirst().junitCode());
+      assertTrue(testCases.getFirst().visible());
     }
   }
 
+  // Vérifie que l'API renvoie 404 si l'exercice demandé n'existe pas.
   @Test
-  void testGetByExerciseNotFound() {
+  void shouldReturnNotFoundWhenExerciseDoesNotExist() {
     try (var response = target.path("/api/testcases/exercise/999")
-            .request(MediaType.APPLICATION_JSON)
-            .get()) {
+      .request(MediaType.APPLICATION_JSON)
+      .get()) {
 
       assertEquals(404, response.getStatus());
     }

@@ -24,43 +24,45 @@ public class TestCaseRepositoryTest {
   @PersistenceContext(unitName = "aicodementorPU")
   private EntityManager entityManager;
 
+  // Vérifie le cycle de persistance complet (sauvegarde, mise à jour, suppression) d'un cas de test.
   @Test
   @Transactional
-  void testPersistenceLifecycle() {
+  void shouldManageTestCaseLifecycle() {
     var prof = new User("p1@u.fr", "Jean", "P", Role.TEACHER);
     entityManager.persist(prof);
-    var exo = new Exercise("Exo1", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
-    entityManager.persist(exo);
+    var exercise = new Exercise("Exo1", "Desc", Difficulty.L1, Language.JAVA, "sig", "sol", prof);
+    entityManager.persist(exercise);
 
-    var tc = new TestCase("@Test void t1(){}", 1, true, exo);
-    repository.save(tc);
-    assertNotNull(tc.getId());
+    var testCase = new TestCase("@Test void t1(){}", 1, true, exercise);
+    repository.save(testCase);
+    assertNotNull(testCase.getId());
 
-    var toUpdate = repository.findById(tc.getId());
+    var toUpdate = repository.findById(testCase.getId());
     assertTrue(toUpdate.isPresent());
 
-    repository.delete(tc.getId());
-    assertTrue(repository.findById(tc.getId()).isEmpty());
+    repository.delete(testCase.getId());
+    assertTrue(repository.findById(testCase.getId()).isEmpty());
   }
 
+  // Vérifie la récupération des cas de test liés à un exercice spécifique.
   @Test
   @Transactional
-  void testSearchAndCollections() {
+  void shouldFindTestCasesByExercise() {
     var prof = new User("p2@u.fr", "Marc", "A", Role.TEACHER);
     entityManager.persist(prof);
-    var exo = new Exercise("Exo2", "Desc", Difficulty.L2, Language.JAVA, "sig", "sol", prof);
-    entityManager.persist(exo);
+    var exercise = new Exercise("Exo2", "Desc", Difficulty.L2, Language.JAVA, "sig", "sol", prof);
+    entityManager.persist(exercise);
 
-    var tc1 = new TestCase("code1", 1, true, exo);
-    var tc2 = new TestCase("code2", 2, false, exo);
-    repository.save(tc1);
-    repository.save(tc2);
+    var testCase1 = new TestCase("code1", 1, true, exercise);
+    var testCase2 = new TestCase("code2", 2, false, exercise);
+    repository.save(testCase1);
+    repository.save(testCase2);
 
-    var byExo = repository.findByExercise(exo);
-    assertEquals(2, byExo.size());
+    var testsByExercise = repository.findByExercise(exercise);
+    assertEquals(2, testsByExercise.size());
 
-    var all = repository.findAll();
-    assertTrue(all.size() >= 2);
+    var allTests = repository.findAll();
+    assertTrue(allTests.size() >= 2);
 
     assertTrue(repository.findById(-99L).isEmpty());
   }

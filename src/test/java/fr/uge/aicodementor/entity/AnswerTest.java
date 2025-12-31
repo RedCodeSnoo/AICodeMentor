@@ -9,31 +9,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AnswerTest {
 
-  // Teste la création d'une réponse valide et vérifie l'initialisation des champs
+  // Vérifie la création d'une réponse valide et l'initialisation correcte de ses champs.
   @Test
-  void testCreateValidAnswer() {
+  void shouldCreateValidAnswerWithCorrectFields() {
     var student = new User("s@uge.fr", "S", "N", Role.STUDENT);
     var prof = new User("p@uge.fr", "P", "N", Role.TEACHER);
-    var ex = new Exercise("Ex", "D", Difficulty.L1, Language.JAVA, "S", "Sol", prof);
+    var exercise = new Exercise("Ex", "D", Difficulty.L1, Language.JAVA, "S", "Sol", prof);
 
     var code = "code";
     var status = "status";
     var feedback = "feedback";
-    var answer = new Answer(code, status, feedback, student, ex);
+    var answer = new Answer(code, status, feedback, student, exercise);
 
     assertNull(answer.getId());
     assertEquals(code, answer.getCode());
     assertEquals(status, answer.getStatus());
     assertEquals(feedback, answer.getFeedback());
     assertEquals(student, answer.getAnsweredBy());
-    assertEquals(ex, answer.getExercise());
+    assertEquals(exercise, answer.getExercise());
     assertNotNull(answer.getAnsweredAt());
     assertTrue(answer.getResults().isEmpty());
   }
 
-  // Teste le constructeur par défaut (requis par JPA)
+  // Vérifie que le constructeur par défaut initialise correctement la date et la liste des résultats.
   @Test
-  void testDefaultConstructor() {
+  void shouldInitializeDefaultConstructorCorrectly() {
     var answer = new Answer();
 
     assertNull(answer.getId());
@@ -42,40 +42,37 @@ class AnswerTest {
     assertTrue(answer.getResults().isEmpty());
   }
 
-  // Teste que le constructeur rejette les paramètres nuls
+  // Vérifie que le constructeur rejette les paramètres nuls.
   @Test
-  void testConstructorRejectNulls() {
+  void shouldThrowNullPointerExceptionWhenCreatingAnswerWithNulls() {
     var student = new User("s@uge.fr", "S", "N", Role.STUDENT);
     var prof = new User("p@uge.fr", "P", "N", Role.TEACHER);
-    var ex = new Exercise("Ex", "D", Difficulty.L1, Language.JAVA, "S", "Sol", prof);
+    var exercise = new Exercise("Ex", "D", Difficulty.L1, Language.JAVA, "S", "Sol", prof);
 
-    assertThrows(NullPointerException.class, () -> new Answer(null, "S", "F", student, ex));
-    assertThrows(NullPointerException.class, () -> new Answer("C", null, "F", student, ex));
-    assertThrows(NullPointerException.class, () -> new Answer("C", "S", null, student, ex));
-    assertThrows(NullPointerException.class, () -> new Answer("C", "S", "F", null, ex));
+    assertThrows(NullPointerException.class, () -> new Answer(null, "S", "F", student, exercise));
+    assertThrows(NullPointerException.class, () -> new Answer("C", null, "F", student, exercise));
+    assertThrows(NullPointerException.class, () -> new Answer("C", "S", null, student, exercise));
+    assertThrows(NullPointerException.class, () -> new Answer("C", "S", "F", null, exercise));
     assertThrows(NullPointerException.class, () -> new Answer("C", "S", "F", student, null));
   }
 
-  // Teste l'encapsulation de la liste des résultats (doit être immuable)
+  // Vérifie l'encapsulation de la liste des résultats (doit être immuable depuis l'extérieur).
   @Test
-  void testResultsEncapsulation() {
+  void shouldPreventModificationOfResultsList() {
     var answer = new Answer();
     var results = answer.getResults();
     var fakeResult = new AnswerResult();
 
-    // Vérifie qu'on ne peut pas modifier la liste de l'extérieur
     assertThrows(UnsupportedOperationException.class, () -> results.add(fakeResult));
   }
 
-  // Teste la méthode interne utilisée pour la cohérence bidirectionnelle
+  // Vérifie que la méthode interne ajoute bien le résultat pour la cohérence bidirectionnelle.
   @Test
-  void testInternalAddResult() {
-    var u = new User("u", "f", "l", Role.STUDENT);
-    var p = new User("p", "f", "l", Role.TEACHER);
-    var e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-    var answer = new Answer("code", "OK", "F", u, e);
-
-    // On simule l'ajout via la méthode interne (normalement fait par AnswerResult)
+  void shouldAddResultViaInternalMethod() {
+    var student = new User("u", "f", "l", Role.STUDENT);
+    var prof = new User("p", "f", "l", Role.TEACHER);
+    var exercise = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", prof);
+    var answer = new Answer("code", "OK", "F", student, exercise);
     var result = new AnswerResult();
 
     answer.internalAddResult(result);
@@ -84,9 +81,9 @@ class AnswerTest {
     assertTrue(answer.getResults().contains(result));
   }
 
-  // Teste que la méthode interne rejette null
+  // Vérifie que la méthode interne rejette l'ajout de null.
   @Test
-  void testInternalAddResultRejectNull() {
+  void shouldThrowNullPointerExceptionWhenInternalAddingNullResult() {
     var answer = new Answer();
     assertThrows(NullPointerException.class, () -> answer.internalAddResult(null));
   }

@@ -9,92 +9,90 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AnswerResultTest {
 
-  // Teste la création d'un résultat valide et vérifie l'initialisation de tous les champs
+  // Vérifie la création d'un résultat valide et l'initialisation de tous les champs.
   @Test
-  void testCreateValidResult() {
-    var u = new User("u", "f", "l", Role.STUDENT);
-    var p = new User("p", "f", "l", Role.TEACHER);
-    var e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-    var tc = new TestCase("Junit", 1, true, e);
-    var answer = new Answer("StudCode", "FAIL", "F", u, e);
+  void shouldCreateValidAnswerResultWithCorrectFields() {
+    var student = new User("u", "f", "l", Role.STUDENT);
+    var prof = new User("p", "f", "l", Role.TEACHER);
+    var exercise = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", prof);
+    var testCase = new TestCase("Junit", 1, true, exercise);
+    var answer = new Answer("StudCode", "FAIL", "F", student, exercise);
 
     var message = "Error";
     var hint = "hint";
-    var time = 50;
-    var res = new AnswerResult(false, message, hint, time, tc, answer);
+    var executionTime = 50;
+    var result = new AnswerResult(false, message, hint, executionTime, testCase, answer);
 
-    assertNull(res.getId()); // ID null avant persistence
-    assertFalse(res.isPassed());
-    assertEquals(message, res.getMessage());
-    assertEquals(hint, res.getHint());
-    assertEquals(time, res.getExecutionTimeMs());
-    assertEquals(tc, res.getTestCase());
-    assertEquals(answer, res.getAnswer());
+    assertNull(result.getId());
+    assertFalse(result.isPassed());
+    assertEquals(message, result.getMessage());
+    assertEquals(hint, result.getHint());
+    assertEquals(executionTime, result.getExecutionTimeMs());
+    assertEquals(testCase, result.getTestCase());
+    assertEquals(answer, result.getAnswer());
   }
 
-  // Teste le constructeur par défaut (requis par JPA)
+  // Vérifie que le constructeur par défaut initialise correctement les valeurs primitives et les références.
   @Test
-  void testDefaultConstructor() {
-    var res = new AnswerResult();
+  void shouldInitializeDefaultConstructorCorrectly() {
+    var result = new AnswerResult();
 
-    assertNull(res.getId());
-    assertFalse(res.isPassed()); // valeur par défaut boolean
-    assertEquals(0, res.getExecutionTimeMs()); // valeur par défaut int
-    assertNull(res.getMessage());
-    assertNull(res.getHint());
-    assertNull(res.getTestCase());
-    assertNull(res.getAnswer());
+    assertNull(result.getId());
+    assertFalse(result.isPassed());
+    assertEquals(0, result.getExecutionTimeMs());
+    assertNull(result.getMessage());
+    assertNull(result.getHint());
+    assertNull(result.getTestCase());
+    assertNull(result.getAnswer());
   }
 
-  // Teste que le constructeur rejette les paramètres nuls pour garantir l'intégrité
+  // Vérifie que le constructeur rejette les paramètres nuls obligatoires.
   @Test
-  void testConstructorRejectNulls() {
-    var u = new User("u", "f", "l", Role.STUDENT);
-    var p = new User("p", "f", "l", Role.TEACHER);
-    var e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-    var tc = new TestCase("Junit", 1, true, e);
-    var answer = new Answer("StudCode", "FAIL", "F", u, e);
+  void shouldThrowNullPointerExceptionWhenCreatingAnswerResultWithNulls() {
+    var student = new User("u", "f", "l", Role.STUDENT);
+    var prof = new User("p", "f", "l", Role.TEACHER);
+    var exercise = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", prof);
+    var testCase = new TestCase("Junit", 1, true, exercise);
+    var answer = new Answer("StudCode", "FAIL", "F", student, exercise);
 
-    assertThrows(NullPointerException.class, () -> new AnswerResult(true, null, "H", 0, tc, answer));
-    assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", null, 0, tc, answer));
+    assertThrows(NullPointerException.class, () -> new AnswerResult(true, null, "H", 0, testCase, answer));
+    assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", null, 0, testCase, answer));
     assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", "H", 0, null, answer));
-    assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", "H", 0, tc, null));
+    assertThrows(NullPointerException.class, () -> new AnswerResult(true, "M", "H", 0, testCase, null));
   }
 
+  // Vérifie que le constructeur rejette des valeurs invalides (temps d'exécution négatif).
   @Test
-  void testConstructorRejectInvalidValues() {
-    var u = new User("u", "f", "l", Role.STUDENT);
-    var p = new User("p", "f", "l", Role.TEACHER);
-    var e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-    var tc = new TestCase("Junit", 1, true, e);
-    var answer = new Answer("StudCode", "FAIL", "F", u, e);
+  void shouldThrowIllegalArgumentExceptionForInvalidExecutionTime() {
+    var student = new User("u", "f", "l", Role.STUDENT);
+    var prof = new User("p", "f", "l", Role.TEACHER);
+    var exercise = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", prof);
+    var testCase = new TestCase("Junit", 1, true, exercise);
+    var answer = new Answer("StudCode", "FAIL", "F", student, exercise);
 
-    assertThrows(IllegalArgumentException.class, () -> new AnswerResult(true, "M", "H", -100, tc, answer));
+    assertThrows(IllegalArgumentException.class, () -> new AnswerResult(true, "M", "H", -100, testCase, answer));
   }
 
-
+  // Vérifie que la création d'un résultat met bien à jour les listes des entités parentes.
   @Test
-  void testSideEffectsOnParents() {
-    var u = new User("u", "f", "l", Role.STUDENT);
-    var p = new User("p", "f", "l", Role.TEACHER);
-    var e = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", p);
-    var tc = new TestCase("Junit", 1, true, e);
-    var answer = new Answer("StudCode", "FAIL", "F", u, e);
+  void shouldReflectChangesInParentEntities() {
+    var student = new User("u", "f", "l", Role.STUDENT);
+    var prof = new User("p", "f", "l", Role.TEACHER);
+    var exercise = new Exercise("t", "d", Difficulty.L1, Language.JAVA, "s", "c", prof);
+    var testCase = new TestCase("Junit", 1, true, exercise);
+    var answer = new Answer("StudCode", "FAIL", "F", student, exercise);
 
-    // Vérifie que les listes sont vides au départ
     assertTrue(answer.getResults().isEmpty());
-    assertTrue(tc.getAnswerResults().isEmpty());
+    assertTrue(testCase.getAnswerResults().isEmpty());
 
-    var res = new AnswerResult(true, "M", "H", 10, tc, answer);
-    answer.internalAddResult(res);
-    tc.internalAddAnswerResult(res);
+    var result = new AnswerResult(true, "M", "H", 10, testCase, answer);
+    answer.internalAddResult(result);
+    testCase.internalAddAnswerResult(result);
 
-    // Vérifie que le résultat a été ajouté à la réponse parente
     assertEquals(1, answer.getResults().size());
-    assertTrue(answer.getResults().contains(res));
+    assertTrue(answer.getResults().contains(result));
 
-    // Vérifie que le résultat a été ajouté au test case parent
-    assertEquals(1, tc.getAnswerResults().size());
-    assertTrue(tc.getAnswerResults().contains(res));
+    assertEquals(1, testCase.getAnswerResults().size());
+    assertTrue(testCase.getAnswerResults().contains(result));
   }
 }

@@ -12,7 +12,6 @@ import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,10 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @HelidonTest
 public class UserResourceTest {
 
-  @SuppressWarnings("CdiInjectionPointsInspection")
   @Inject
   private WebTarget target;
-
   @Inject
   private UserRepository userRepository;
 
@@ -35,61 +32,62 @@ public class UserResourceTest {
     target.register(JacksonConfig.class);
   }
 
+  // Vérifie la création d'un nouvel utilisateur via l'API.
   @Test
-  void testCreateUser() {
-    var dto = new CreateUserDTO("new_user@u.fr", "Alice", "Doe", Role.STUDENT);
+  void shouldCreateNewUser() {
+    var createDto = new CreateUserDTO("new_user@u.fr", "Alice", "Doe", Role.STUDENT);
 
     try (var response = target.path("/api/users")
-            .request(MediaType.APPLICATION_JSON)
-            .post(Entity.json(dto))) {
+      .request(MediaType.APPLICATION_JSON)
+      .post(Entity.json(createDto))) {
 
       assertEquals(201, response.getStatus());
-      var result = response.readEntity(UserResponseDTO.class);
-      assertNotNull(result);
-      assertEquals("new_user@u.fr", result.email());
+      var userResponse = response.readEntity(UserResponseDTO.class);
+      assertNotNull(userResponse);
+      assertEquals("new_user@u.fr", userResponse.email());
     }
   }
 
+  // Vérifie la récupération de la liste complète des utilisateurs.
   @Test
-  void testGetAllUsers() {
+  void shouldRetrieveAllUsers() {
     var user = new User("list_user@u.fr", "Bob", "List", Role.TEACHER);
     userRepository.save(user);
 
     try (var response = target.path("/api/users")
-            .request(MediaType.APPLICATION_JSON)
-            .get()) {
+      .request(MediaType.APPLICATION_JSON)
+      .get()) {
 
       assertEquals(200, response.getStatus());
-      var list = response.readEntity(new GenericType<List<UserResponseDTO>>() {
-      });
-      assertFalse(list.isEmpty());
-      assertTrue(list.stream().anyMatch(u -> u.email().equals("list_user@u.fr")));
+      var users = response.readEntity(new GenericType<List<UserResponseDTO>>() {});
+      assertFalse(users.isEmpty());
+      assertTrue(users.stream().anyMatch(u -> u.email().equals("list_user@u.fr")));
     }
   }
 
+  // Vérifie la suppression d'un utilisateur existant.
   @Test
-  void testDeleteUser() {
+  void shouldDeleteUserById() {
     var user = new User("to_delete@u.fr", "John", "Delete", Role.STUDENT);
     userRepository.save(user);
-    var id = user.getId();
+    var userId = user.getId();
 
-    try (var response = target.path("/api/users/" + id)
-            .request()
-            .delete()) {
+    try (var response = target.path("/api/users/" + userId)
+      .request()
+      .delete()) {
 
       assertEquals(204, response.getStatus()); // No Content
-      assertTrue(userRepository.findById(id).isEmpty());
+      assertTrue(userRepository.findById(userId).isEmpty());
     }
   }
 
+  // Vérifie que la tentative de suppression d'un utilisateur inconnu renvoie 404.
   @Test
-  void testDeleteUserNotFound() {
-    // ACTION : Suppression d'un utilisateur inexistant
-    try (Response response = target.path("/api/users/9999")
-            .request()
-            .delete()) {
+  void shouldReturnNotFoundWhenDeletingUnknownUser() {
+    try (var response = target.path("/api/users/9999")
+      .request()
+      .delete()) {
 
-      // ASSERT : Doit renvoyer 404 comme défini dans UserResource
       assertEquals(404, response.getStatus());
     }
   }
