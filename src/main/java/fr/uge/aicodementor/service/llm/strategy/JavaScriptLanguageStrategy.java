@@ -4,66 +4,43 @@ import fr.uge.aicodementor.dto.LLMGenerationResultDTO.TestCaseDTO;
 import fr.uge.aicodementor.service.generation.ExerciseContext;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class JavaScriptLanguageStrategy implements
-        SolutionPromptProvider,
-        TestPromptProvider,
-        TestParser,
-        ModificationPromptProvider,
-        CodeCleaner {
+  SolutionPromptProvider,
+  TestPromptProvider,
+  TestParser,
+  ModificationPromptProvider,
+  CodeCleaner {
 
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("function\\s+(\\w+)");
+
   private static final String JS_CONTEXT = """
-          CONTEXT - EXECUTION ENVIRONMENT:%n\
-          Node.js (Latest LTS).%n\
-          %n\
-          MANDATORY RULES:%n\
-          1. SYNTAX: Modern ES6+.%n\
-          2. ASSERTIONS: ALWAYS use 'assert.deepStrictEqual(actual, expected)'.%n\
-          """;
+    CONTEXT - Node.js environment:%n\
+    ES6+ JavaScript.%n\
+    ASSERTIONS: always use assert.deepStrictEqual(actual, expected).%n\
+    NO script/usage/example blocks.%n\
+    """;
 
   @Override
   public String getSolutionPrompt() {
-    return (JS_CONTEXT + """
-            %nTask: Write Node.js implementation.%n\
-            CRITICAL:%n\
-            1. If signature uses a class (e.g. class Node {}), INCLUDE IT FIRST.%n\
-            2. If it is a function, just write the function.%n\
-            3. OUTPUT ONLY THE CODE (Classes + Functions).%n\
-            4. DO NOT include 'Example usage' at the end.%n\
-            """).formatted();
+    return JS_CONTEXT + """
+      Task: Write ONLY the solution code (functions + helper classes).%n\
+      DO NOT include usage examples or script tags.%n\
+      """;
   }
 
   @Override
   public String getTestPrompt(String functionName, int count) {
     Objects.requireNonNull(functionName);
     return (JS_CONTEXT + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY %d JavaScript test functions.%n\
-            %n\
-            CRITICAL RULES:%n\
-            1. ANALYZE THE CODE STRUCTURE:%n\
-               - IF CLASS: Use 'const obj = new MyClass();' then 'obj.method()'.%n\
-               - IF FUNCTION: Call 'myFunc(...)' directly.%n\
-            2. API STRICTNESS (NO JAVA SYNTAX):%n\
-               - Arrays/Strings use '.length', NOT '.size()'.%n\
-               - NO '.equals()', use '===' or deepStrictEqual.%n\
-               - NO '.isEmpty()', check length === 0.%n\
-            3. Format:%n\
-            function test1() {%n\
-                // Setup%n\
-                // Assert%n\
-                assert.deepStrictEqual(actual, expected);%n\
-            }%n\
-            OUTPUT ONLY THE FUNCTIONS.%n\
-            """).formatted(count);
+      Task: Write EXACTLY %d test functions for '%s'.%n\
+      Format each as: function test_name() { const actual = ...; const expected = ...; assert.deepStrictEqual(actual, expected); }%n\
+      OUTPUT ONLY functions, no extra code.%n\
+      """).formatted(count, functionName);
   }
 
   @Override
@@ -78,7 +55,7 @@ public class JavaScriptLanguageStrategy implements
       case "SOLUTION" -> createSolutionPrompt(context, content, instruction);
       case "TEST" -> createTestPrompt(context, content, instruction);
       case "ADD_TEST" -> createAddTestPrompt(context, instruction);
-      default -> throw new IllegalArgumentException("Type de modification non supporté en JS : " + type);
+      default -> throw new IllegalArgumentException("Unsupported JS modification type: " + type);
     };
   }
 
@@ -86,109 +63,114 @@ public class JavaScriptLanguageStrategy implements
   public String cleanResult(String code, String type) {
     if (code == null) return "";
 
-    var cleanedCode = code
-            .replaceAll("```(?:javascript|js)?", "")
-            .replace("```", "")
-            .strip();
+    String cleaned = code
+      .replaceAll("(?i)^script\\s*", "")
+      .replaceAll("```(?:js|javascript)?", "")
+      .strip();
 
-    cleanedCode = cleanedCode.replaceAll("(?i)^(script|javascript|js)(\\s*:\\s*|\\s+)", "");
-    cleanedCode = cleanedCode.replaceAll("const\\s+assert\\s*=\\s*require\\(['\"]assert['\"]\\);?", "");
+    cleaned = cleaned.replaceAll("const\\s+assert\\s*=\\s*require\\(['\"]assert['\"]\\);?", "");
 
     if ("SOLUTION".equals(type)) {
-      return cleanSolution(cleanedCode);
+      return cleanSolution(cleaned);
+    } else if ("SIGNATURE".equals(type)) {
+      return cleaned.replace("...", "/* code */").replace("{  }", "{}").trim();
     }
-    if ("SIGNATURE".equals(type)) {
-      return cleanedCode.replace("...", "/* code */").replace("{  }", "{}").trim();
-    }
-    return cleanedCode.trim();
+
+    return cleaned.trim();
   }
 
   @Override
   public List<TestCaseDTO> parseTests(String rawCode) {
-    var safeCode = Objects.requireNonNullElse(rawCode, "").trim();
-    var testParts = safeCode.split("function\\s+test");
+    String safe = Objects.requireNonNullElse(rawCode, "").trim();
 
-    var tests = Arrays.stream(testParts)
-            .skip(1)
-            .map(part -> "function test" + part.stripTrailing())
-            .map(testBody -> new TestCaseDTO(testBody, true))
-            .collect(Collectors.toCollection(ArrayList::new));
-
-    if (tests.isEmpty() && !safeCode.isBlank()) {
-      tests.add(new TestCaseDTO(safeCode, true));
+    if (!safe.contains("function test_")) {
+      safe = convertAssertsToTestFunctions(safe);
     }
+
+    String[] parts = safe.split("function\\s+test_");
+    List<TestCaseDTO> tests = new ArrayList<>();
+    for (int i = 1; i < parts.length; i++) {
+      tests.add(new TestCaseDTO("function test_" + parts[i].strip(), true));
+    }
+
+    if (tests.isEmpty() && !safe.isBlank()) {
+      tests.add(new TestCaseDTO(safe, true));
+    }
+
     return tests;
   }
 
-  // --- PRIVATE HELPERS (PROMPTS) ---
+  // --- PRIVATE HELPERS ---
 
-  private ModificationPrompt createSignaturePrompt(String content, ExerciseContext context, String instruction) {
-    var systemMessage = "Role: JS Architect. Task: Modify signature. If helper class needed, DEFINE IT. Output: Class + Function Sig.";
-    var userMessage = "Current: %s%nCode: %s%nInst: %s".formatted(content, context.solutionCode(), instruction);
-    return new ModificationPrompt(systemMessage, userMessage);
+  private ModificationPrompt createSignaturePrompt(String content, ExerciseContext ctx, String inst) {
+    var sys = "Role: JS Architect. Modify signature only. Include helper classes if needed.";
+    var user = "Current: %s%nCode: %s%nInst: %s".formatted(content, ctx.solutionCode(), inst);
+    return new ModificationPrompt(sys, user);
   }
 
-  private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
-    var testsString = String.join("\n// ---\n", context.existingTests());
-    var userMessage = """
-            Signature (includes Helpers):%n\
-            %s%n\
-            %n\
-            Existing Tests:%n\
-            %s%n\
-            %n\
-            Current Code:%n\
-            %s%n\
-            %n\
-            Instruction:%n\
-            %s%n\
-            """.formatted(context.signature(), testsString, content, instruction);
-    return new ModificationPrompt(
-            (JS_CONTEXT + "%nTask: Update code. OUTPUT FULL CODE (Helpers + Function). NO USAGE EXAMPLES.").formatted(),
-            userMessage
-    );
+  private ModificationPrompt createSolutionPrompt(ExerciseContext ctx, String content, String inst) {
+    var testsString = String.join("%n// ---%n", ctx.existingTests());
+    var user = """
+      Signature (includes helpers):%n\
+      %s%n\
+      Existing Tests:%n\
+      %s%n\
+      Current Code:%n\
+      %s%n\
+      Instruction:%n\
+      %s%n\
+      """.formatted(ctx.signature(), testsString, content, inst);
+
+    var sys = JS_CONTEXT + "Task: Update code. OUTPUT FULL CODE (helpers + functions). NO usage examples.";
+    return new ModificationPrompt(sys, user);
   }
 
-  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
-    var systemMessage = (JS_CONTEXT + "%nRole: QA Engineer. Task: Modify JS test. Output ONLY the function.").formatted();
-    var userMessage = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
-    return new ModificationPrompt(systemMessage, userMessage);
+  private ModificationPrompt createTestPrompt(ExerciseContext ctx, String content, String inst) {
+    var sys = JS_CONTEXT + "Role: QA Engineer. Modify JS test. Output ONLY test functions.";
+    var user = formatTestUserPrompt(content, ctx.solutionCode(), ctx.existingTests(), inst);
+    return new ModificationPrompt(sys, user);
   }
 
-  private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
-    var methodName = extractMethodName(context.signature());
-    var systemMessage = (JS_CONTEXT + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY ONE new JS test function for '%s'.%n\
-            Format: function test_Name() { ... }%n\
-            """).formatted(methodName);
-    var userMessage = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
-            context.solutionCode(), String.join("\n//---\n", context.existingTests()), instruction);
-    return new ModificationPrompt(systemMessage, userMessage);
+  private ModificationPrompt createAddTestPrompt(ExerciseContext ctx, String inst) {
+    String method = extractMethodName(ctx.signature());
+    var sys = (JS_CONTEXT + "Role: QA Engineer. Write ONE new JS test function for '%s'.").formatted(method);
+    var user = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
+      ctx.solutionCode(), String.join("%n// ---%n", ctx.existingTests()), inst);
+    return new ModificationPrompt(sys, user);
   }
 
-  // --- PRIVATE HELPERS (CLEAN & FORMAT) ---
-
-  private String cleanSolution(String cleanedCode) {
-    var result = cleanedCode;
-    if (result.contains("// Example usage")) {
-      result = result.substring(0, result.indexOf("// Example usage"));
+  private String cleanSolution(String code) {
+    if (code.contains("// Example usage")) {
+      code = code.substring(0, code.indexOf("// Example usage"));
     }
-    if (result.contains("// Usage")) {
-      result = result.substring(0, result.indexOf("// Usage"));
+    if (code.contains("// Usage")) {
+      code = code.substring(0, code.indexOf("// Usage"));
     }
-    return result.trim();
+    return code.trim();
   }
 
-  private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String instruction) {
-    var otherTestsString = otherTests.stream()
-            .filter(test -> !test.equals(target))
-            .collect(Collectors.joining("\n// ---\n"));
-    return "Ref:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(solution, otherTestsString, target, instruction);
+  private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String inst) {
+    String others = otherTests.stream()
+      .filter(t -> !t.equals(target))
+      .collect(Collectors.joining("%n// ---%n"));
+    return "Ref:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(solution, others, target, inst);
   }
 
   private String extractMethodName(String content) {
-    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(content, ""));
-    return matcher.find() ? matcher.group(1) : "function";
+    var m = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(content, ""));
+    return m.find() ? m.group(1) : "function";
+  }
+
+  private String convertAssertsToTestFunctions(String code) {
+    StringBuilder sb = new StringBuilder();
+    String[] lines = code.split("\n");
+    int count = 1;
+    sb.append("const assert = require('assert');%n".formatted());
+    for (String line : lines) {
+      if (line.contains("assert.deepStrictEqual")) {
+        sb.append("function test_auto_").append(count++).append("() {%n    ").append(line.trim()).append(";%n}%n".formatted());
+      }
+    }
+    return sb.toString();
   }
 }

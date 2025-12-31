@@ -13,65 +13,87 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PythonLanguageStrategy implements
-        SolutionPromptProvider,
-        TestPromptProvider,
-        TestParser,
-        ModificationPromptProvider,
-        CodeCleaner {
+  SolutionPromptProvider,
+  TestPromptProvider,
+  TestParser,
+  ModificationPromptProvider,
+  CodeCleaner {
 
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("def\\s+(\\w+)");
+
   private static final String PY_CONTEXT = """
-          CONTEXT - EXECUTION ENVIRONMENT:%n\
-          Python 3.10+.%n\
-          Standard libraries are available.%n\
-          %n\
-          MANDATORY RULES:%n\
-          1. SYNTAX: Pythonic code (snake_case).%n\
-          2. TESTS: Write standalone test functions named 'test_...'.%n\
-             - DO NOT use a 'class'.%n\
-             - USE 'assert_eq(actual, expected)' for assertions.%n\
-          """;
+    CONTEXT - PYTHON EXECUTION ENVIRONMENT:%n\
+    Python 3.10+.%n\
+    The execution harness is PROVIDED externally.%n\
+    %n\
+    ABSOLUTE PROHIBITIONS (CRITICAL):%n\
+    - DO NOT write 'if __name__ == "__main__"'.%n\
+    - DO NOT use unittest directly.%n\
+    - DO NOT define TestCase classes.%n\
+    - DO NOT print anything.%n\
+    - DO NOT call sys.exit().%n\
+    - DO NOT redefine assert_eq.%n\
+    %n\
+    MANDATORY RULES:%n\
+    1. Write PURE Python code only.%n\
+    2. Functions and classes MUST be at top-level.%n\
+    3. Tests MUST be standalone functions named test_*.%n\
+    4. Assertions MUST use assert_eq(actual, expected).%n\
+    """;
+
 
   @Override
   public String getSolutionPrompt() {
     return (PY_CONTEXT + """
-            %nTask: Write Python solution.%n\
-            CRITICAL:%n\
-            1. If the signature defines a helper class (e.g. 'class Node:'), YOU MUST INCLUDE IT FIRST.%n\
-            2. Then write the solution function.%n\
-            3. OUTPUT FULL CODE (Helper + Function). NO TESTS.%n\
-            """).formatted();
+      Task:%n\
+      Write the COMPLETE Python solution.%n\
+      %n\
+      CRITICAL STRUCTURE RULES:%n\
+      1. DO NOT write tests.%n\
+      2. DO NOT write __main__ blocks.%n\
+      3. If the task requires ONLY ONE function:%n\
+         - OUTPUT ONLY THAT FUNCTION.%n\
+      4. If a helper class is required:%n\
+         - Define it BEFORE the function.%n\
+      5. Output FULL code (helpers + functions).%n\
+      %n\
+      OUTPUT:%n\
+      - Python code ONLY%n\
+      - No comments%n\
+      - No explanations%n\
+      """).formatted();
   }
+
 
   @Override
   public String getTestPrompt(String functionName, int count) {
     Objects.requireNonNull(functionName);
     return (PY_CONTEXT + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY %d standalone test functions.%n\
-            %n\
-            CRITICAL RULES:%n\
-            1. THE CODE IS ALREADY IMPORTED. DO NOT REDEFINE CLASSES OR FUNCTIONS.%n\
-            2. ANALYZE THE CODE STRUCTURE FIRST:%n\
-               - IF CLASS (OOP): You MUST instantiate it first.%n\
-                 Example:%n\
-                 def test_1():%n\
-                     obj = MyClass()%n\
-                     obj.method()%n\
-                     assert_eq(obj.val, 1)%n\
-               - IF GLOBAL FUNCTION: Call it directly.%n\
-            3. API STRICTNESS:%n\
-               - NO '.size()' method on lists/strings -> Use 'len(x)'.%n\
-               - NO '.push()' on lists -> Use '.append()'.%n\
-               - CHECK return types. If void, do not assert the result.%n\
-            4. Format:%n\
-            def test_1():%n\
-                # Setup%n\
-                # Action%n\
-                assert_eq(actual, expected)%n\
-            OUTPUT ONLY THE FUNCTIONS. NO OTHER CODE.%n\
-            """).formatted(count);
+      Role: QA Engineer.%n\
+      %n\
+      Task:%n\
+      Write EXACTLY %d standalone Python test functions.%n\
+      %n\
+      STRICT TEST RULES:%n\
+      1. Output ONLY functions named test_*.%n\
+      2. DO NOT use classes.%n\
+      3. DO NOT import anything.%n\
+      4. DO NOT redefine solution code.%n\
+      5. Use ONLY assert_eq(actual, expected).%n\
+      6. If the tested function returns None:%n\
+         - Only verify that no exception is raised.%n\
+      %n\
+      FORMAT:%n\
+      def test_example():%n\
+          actual = ...%n\
+          expected = ...%n\
+          assert_eq(actual, expected)%n\
+      %n\
+      OUTPUT:%n\
+      ONLY test functions.%n\
+      """).formatted(count);
   }
+
 
   @Override
   public ModificationPrompt getModificationPrompt(String type, ExerciseContext context, String content, String instruction) {
@@ -106,10 +128,10 @@ public class PythonLanguageStrategy implements
     var testParts = safeCode.split("def\\s+test_");
 
     var tests = Arrays.stream(testParts)
-            .skip(1)
-            .map(part -> "def test_" + part.stripTrailing())
-            .map(testBody -> new TestCaseDTO(testBody, true))
-            .collect(Collectors.toCollection(ArrayList::new));
+      .skip(1)
+      .map(part -> "def test_" + part.stripTrailing())
+      .map(testBody -> new TestCaseDTO(testBody, true))
+      .collect(Collectors.toCollection(ArrayList::new));
 
     if (tests.isEmpty() && !safeCode.isBlank()) {
       tests.add(new TestCaseDTO(safeCode, true));
@@ -120,49 +142,119 @@ public class PythonLanguageStrategy implements
   // --- PRIVATE HELPERS (PROMPTS) ---
 
   private ModificationPrompt createSignaturePrompt(String content, ExerciseContext context, String instruction) {
-    var systemMessage = "Role: Python Architect. Task: Modify signature. If helper class needed, DEFINE IT. Output: Class + Def.";
-    var userMessage = "Current: %s%nCode: %s%nGoal: %s".formatted(content, context.solutionCode(), instruction);
+    var systemMessage = (PY_CONTEXT + """
+      Role: Python Architect.%n\
+      %n\
+      Task:%n\
+      Modify ONLY the API signature.%n\
+      %n\
+      STRICT RULES:%n\
+      1. DO NOT implement logic.%n\
+      2. Use 'pass' for empty bodies.%n\
+      3. DO NOT write tests.%n\
+      4. DO NOT write __main__ blocks.%n\
+      5. Output ONLY Python code.%n\
+      """).formatted();
+
+    var userMessage = """
+      Context:%n\
+      Description: %s%n\
+      Current Solution: %s%n\
+      %n\
+      Current Signature:%n\
+      %s%n\
+      %n\
+      Instruction:%n\
+      %s%n\
+      """.formatted(
+      context.description(),
+      context.solutionCode(),
+      content,
+      instruction
+    );
+
     return new ModificationPrompt(systemMessage, userMessage);
   }
+
 
   private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
     var testsString = String.join("\n# ---\n", context.existingTests());
-    var userMessage = """
-            Signature (includes Helpers):%n\
-            %s%n\
-            %n\
-            Existing Tests:%n\
-            %s%n\
-            %n\
-            Current Code:%n\
-            %s%n\
-            %n\
-            Instruction:%n\
-            %s%n\
-            """.formatted(context.signature(), testsString, content, instruction);
-    return new ModificationPrompt(
-            (PY_CONTEXT + "%nTask: Update code. OUTPUT FULL CODE (Helpers + Function). NO TESTS.").formatted(),
-            userMessage
-    );
-  }
 
-  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
-    var systemMessage = (PY_CONTEXT + "%nRole: QA Engineer. Task: Modify test. Rules: def test_...():, no self, use assert_eq.").formatted();
-    var userMessage = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
+    var systemMessage = (PY_CONTEXT + """
+      Task:%n\
+      Update the Python solution.%n\
+      %n\
+      STRICT RULES:%n\
+      1. Output FULL code (helpers + main function).%n\
+      2. DO NOT write tests.%n\
+      3. DO NOT write '__main__' blocks.%n\
+      4. DO NOT import unittest.%n\
+      5. Helpers MUST come BEFORE main function.%n\
+      6. Code MUST pass all existing tests.%n\
+      """).formatted();
+
+    var userMessage = """
+      Signature (includes Helpers):%n\
+      %s%n\
+      %n\
+      Existing Tests:%n\
+      %s%n\
+      %n\
+      Current Code:%n\
+      %s%n\
+      %n\
+      Instruction:%n\
+      %s%n\
+      """.formatted(context.signature(), testsString, content, instruction);
+
     return new ModificationPrompt(systemMessage, userMessage);
   }
+
+
+  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
+    var systemMessage = (PY_CONTEXT + """
+      Role: QA Engineer.%n\
+      %n\
+      Task:%n\
+      Modify a single Python test function.%n\
+      %n\
+      STRICT RULES:%n\
+      1. Output only a single test_* function.%n\
+      2. DO NOT use classes or self.%n\
+      3. DO NOT import anything.%n\
+      4. DO NOT redefine solution code.%n\
+      5. Use ONLY assert_eq(actual, expected).%n\
+      6. Do not write __main__ blocks or prints.%n\
+      """).formatted();
+
+    var userMessage = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
+
+    return new ModificationPrompt(systemMessage, userMessage);
+  }
+
 
   private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
     var methodName = extractMethodName(context.signature());
     var systemMessage = (PY_CONTEXT + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY ONE new Python test function for function '%s'.%n\
-            Format: def test_new(): assert_eq(..., ...)%n\
-            """).formatted(methodName);
+      Role: QA Engineer.%n\
+      %n\
+      Task:%n\
+      Write EXACTLY ONE new Python test function for function '%s'.%n\
+      %n\
+      STRICT RULES:%n\
+      - Output only a test_* function.%n\
+      - Do not use classes or imports.%n\
+      - Do not redefine solution code.%n\
+      - Use assert_eq only.%n\
+      - Do not write __main__ blocks or prints.%n\
+      """).formatted(methodName);
+
     var userMessage = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
-            context.solutionCode(), String.join("\n#---\n", context.existingTests()), instruction);
+      context.solutionCode(), String.join("\n#---\n", context.existingTests()), instruction);
+
     return new ModificationPrompt(systemMessage, userMessage);
   }
+
 
   // --- PRIVATE HELPERS (CLEAN & FORMAT) ---
 
@@ -179,8 +271,8 @@ public class PythonLanguageStrategy implements
 
   private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String instruction) {
     var otherTestsString = otherTests.stream()
-            .filter(test -> !test.equals(target))
-            .collect(Collectors.joining("\n# ---\n"));
+      .filter(test -> !test.equals(target))
+      .collect(Collectors.joining("\n# ---\n"));
     return "Ref:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(solution, otherTestsString, target, instruction);
   }
 

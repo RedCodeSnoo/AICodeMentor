@@ -13,74 +13,110 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class JavaLanguageStrategy implements
-        SolutionPromptProvider,
-        TestPromptProvider,
-        TestParser,
-        ModificationPromptProvider,
-        CodeCleaner {
+  SolutionPromptProvider,
+  TestPromptProvider,
+  TestParser,
+  ModificationPromptProvider,
+  CodeCleaner {
 
   private static final Pattern METHOD_NAME_PATTERN = Pattern.compile("(\\w+)\\s*\\(");
-  private static final Pattern ASSERT_PATTERN = Pattern.compile("assert\\s+(.*?)\\s*==\\s*(.*?);");
+  private static final Pattern ASSERT_EQ_PATTERN = Pattern.compile("assert\\s+(.*?)\\s*==\\s*(.*?);");
+  private static final Pattern ASSERT_TRUE_PATTERN = Pattern.compile("assert\\s+([^=;]+);");
 
-  // Utilisation de %n\ pour éviter les \n physiques interdits par SpotBugs dans les format strings
   private static final String IMPLICIT_IMPORTS = """
-          CONTEXT - EXECUTION ENVIRONMENT:%n\
-          The code runs in a class where these imports are ALREADY present.%n\
-          DO NOT re-import them. USE THEM DIRECTLY.%n\
-          import java.util.*; import java.util.stream.*; import java.util.function.*;%n\
-          import java.util.regex.*; import java.math.*; import java.lang.reflect.*;%n\
-          import static java.lang.Math.*; import static java.util.Objects.*;%n\
-          import static java.util.Arrays.*; import static java.util.Collections.*;%n\
-          import static org.junit.jupiter.api.Assertions.*;%n\
-          %n\
-          MANDATORY RULES:%n\
-          1. NULL CHECK: Use 'requireNonNull(param)' (statically imported). NEVER use 'if (param == null)'.%n\
-          2. INTERFACES: Use 'List', 'Map', 'Set' in signatures. NEVER 'ArrayList', 'HashMap'.%n\
-          """;
+    CONTEXT - JAVA EXECUTION ENVIRONMENT:%n\
+    All generated code is INJECTED INSIDE an existing class named ExerciseRunner.%n\
+    ALL generated members become STATIC members of ExerciseRunner.%n\
+    %n\
+    ABSOLUTE PROHIBITIONS:%n\
+    - NEVER declare ExerciseRunner.%n\
+    - NEVER declare a top-level class.%n\
+    - NEVER output 'public class', 'class Solution', etc.%n\
+    %n\
+    ALREADY AVAILABLE IMPORTS:%n\
+    java.util.*, java.util.stream.*, java.util.function.*%n\
+    java.util.regex.*, java.math.*, java.io.*, java.time.*%n\
+    static java.lang.Math.*, static java.util.Objects.*%n\
+    static java.util.Arrays.*, static java.util.Collections.*%n\
+    org.junit.jupiter.api.*, static org.junit.jupiter.api.Assertions.*%n\
+    %n\
+    GLOBAL STRUCTURE RULES:%n\
+    1. IF EXERCISE IS A FUNCTION:%n\
+       - The method MUST be 'static'.%n\
+    2. IF EXERCISE IS A CLASS/DATA STRUCTURE:%n\
+       - The class MUST be 'static' (inner class).%n\
+       - The methods INSIDE the class MUST be 'non-static'.%n\
+    3. HELPER CLASSES:%n\
+       - MUST be 'static'.%n\
+    """;
+
+  // ---------------------------------------------------------------------------
+  // SOLUTION
+  // ---------------------------------------------------------------------------
 
   @Override
   public String getSolutionPrompt() {
-    // On appelle .formatted() même sans argument pour convertir les %n
     return (IMPLICIT_IMPORTS + """
-            %nTask: Write the COMPLETE Java implementation.%n\
-            %n\
-            CRITICAL STRUCTURE RULES:%n\
-            1. DECIDE: Is the object Mutable? (Setters, add/remove methods) -> USE 'public static class'.%n\
-            2. DECIDE: Is the object Immutable? (Data carrier only) -> USE 'public static record'.%n\
-            3. INCLUDE the Class/Record definition fully at the top.%n\
-            4. DO NOT wrap everything in a 'public class Solution'. Just output the static members.%n\
-            %n\
-            LINKED LIST / RECURSIVE DATA RULES:%n\
-            1. EMPTY INPUTS: Handle 'null' heads/roots gracefully. DO NOT use 'requireNonNull(head)' if the list is allowed to be empty.%n\
-            2. PASS-BY-VALUE: If a method modifies the list structure (add/remove) taking a 'Node' as parameter:%n\
-               - IT MUST RETURN 'Node' (the new head).%n\
-               - DO NOT use 'void' (impossible to update a null reference from caller).%n\
-               - Example: 'Node append(Node head, int val)' instead of 'void append(...)'.%n\
-            """).formatted();
+      Task:%n\
+      Write the COMPLETE Java solution.%n\
+      %n\
+      DECISION TREE:%n\
+      - Need a simple function? -> public static void/int myFunc(...) { ... }%n\
+      - Need a specific Object (Node, BankAccount...)? -> public static class MyObj { public void method() { ... } }%n\
+      %n\
+      OUTPUT:%n\
+      - Java code ONLY%n\
+      - No comments%n\
+      - No explanations%n\
+      """).formatted();
   }
+
+  // ---------------------------------------------------------------------------
+  // TEST GENERATION
+  // ---------------------------------------------------------------------------
 
   @Override
   public String getTestPrompt(String functionName, int count) {
     Objects.requireNonNull(functionName);
     return (IMPLICIT_IMPORTS + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY %d JUnit 5 test methods for the provided code.%n\
-            %n\
-            CRITICAL RULES:%n\
-            1. Output ONLY the @Test methods directly. NO CLASS.%n\
-            2. FORBIDDEN: Do NOT use the 'assert' keyword. Use 'assertEquals', 'assertTrue', etc.%n\
-            3. SCOPE & INSTANTIATION:%n\
-               - Instantiate classes if methods are not static.%n\
-               - Access inner classes via 'Outer.Inner' or use the container's API.%n\
-            4. API STRICTNESS (CRITICAL):%n\
-               - READ THE CODE. DO NOT CALL METHODS THAT DO NOT EXIST (e.g. 'size()', 'isEmpty()', 'toString()') unless they are explicitly defined in the student code.%n\
-               - CHECK RETURN TYPES. If a method is 'void' (e.g. 'display()'), DO NOT assign it to a variable or assert its result. Call it only for side effects or no-crash check.%n\
-               - IF NO GETTERS: Verify state by accessing public fields directly (e.g. traverse 'head.next' to count nodes manually instead of calling 'size()').%n\
-            5. COMPATIBILITY:%n\
-               - If param is 'List', use 'List.of(...)'.%n\
-               - If param is 'ArrayList', use 'new ArrayList<>(List.of(...))'.%n\
-            """).formatted(count);
+      Role: QA Engineer.%n\
+      REFERENCE SOLUTION IS AUTHORITATIVE.%n\
+      %n\
+      CRITICAL TEST RULES:%n\
+      1. Write EXACTLY %d JUnit 5 test methods.%n\
+      2. Output ONLY @Test methods (NO wrapping class).%n\
+      3. PREFER 'assertEquals(expected, actual)' over 'assert'.%n\
+      %n\
+      4. CALLING CONVENTION (CRITICAL):%n\
+         - WE ARE INSIDE THE SAME CLASS.%n\
+         - CALL STATIC METHODS DIRECTLY (e.g. 'myFunc()').%n\
+         - DO NOT USE 'ExerciseRunner.myFunc()'.%n\
+      %n\
+      5. TYPE SAFETY & GENERICS (CRITICAL):%n\
+         - 'var' infers 'Object' for empty collections (Set.of()), causing compilation errors.%n\
+         - ALWAYS specify types for empty collections: 'Set<Integer> empty = Set.of();'%n\
+         - NEVER use 'var empty = Set.of();'.%n\
+      %n\
+      6. MUTABILITY & COLLECTIONS (CRITICAL):%n\
+         - 'Set.of()', 'List.of()' create IMMUTABLE collections.%n\
+         - IF THE METHOD MODIFIES THE COLLECTION (add/remove): You MUST wrap it in a mutable implementation.%n\
+         - Example: 'Set<Integer> set = new HashSet<>(Set.of(1, 2));'%n\
+         - Example: 'List<String> list = new ArrayList<>(List.of("a", "b"));'%n\
+      %n\
+      7. ABSOLUTE PROHIBITIONS (STRICT):%n\
+         - NO IMPORTS (Imports are already injected hiddenly).%n\
+         - NO HELPER METHODS (Do not write 'public static ...').%n\
+         - NO RE-IMPLEMENTATION of the solution code.%n\
+         - NO 'main' method.%n\
+      %n\
+      OUTPUT:%n\
+      ONLY @Test methods.%n\
+      """).formatted(count);
   }
+
+  // ---------------------------------------------------------------------------
+  // MODIFICATIONS
+  // ---------------------------------------------------------------------------
 
   @Override
   public ModificationPrompt getModificationPrompt(String type, ExerciseContext context, String content, String instruction) {
@@ -90,134 +126,155 @@ public class JavaLanguageStrategy implements
     Objects.requireNonNull(instruction);
 
     return switch (type) {
-      case "SIGNATURE" -> createSignaturePrompt(content, instruction);
+      case "SIGNATURE" -> createSignaturePrompt(context, content, instruction);
       case "SOLUTION" -> createSolutionPrompt(context, content, instruction);
       case "TEST" -> createTestPrompt(context, content, instruction);
       case "ADD_TEST" -> createAddTestPrompt(context, instruction);
-      default -> throw new IllegalArgumentException("Type non supporté : " + type);
+      default -> throw new IllegalArgumentException("Unsupported type: " + type);
     };
   }
+
+  // ---------------------------------------------------------------------------
+  // CLEANING
+  // ---------------------------------------------------------------------------
 
   @Override
   public String cleanResult(String code, String type) {
     if (code == null) return "";
-    var cleanedCode = code.replaceAll("```java", "").replaceAll("```", "").trim();
-
-    if ("SOLUTION".equals(type)) {
-      return cleanedCode;
+    var cleaned = code.replaceAll("```(?:java)?", "").replace("```", "").trim();
+    cleaned = cleaned.replace("ExerciseRunner.", "");
+    if ("TEST".equals(type) || "ADD_TEST".equals(type)) {
+      cleaned = cleaned.replaceAll("(?m)^\\s*import\\s+.*?;", "");
+      cleaned = cleaned.replaceAll("(?m)^\\s*package\\s+.*?;", "");
     }
-    if ("ADD_TEST".equals(type) || "TEST".equals(type)) {
-      return cleanedCode.replaceAll("import .*?;", "").trim();
-    }
-    return cleanedCode;
+    return cleaned.trim();
   }
+
+  // ---------------------------------------------------------------------------
+  // TEST PARSING
+  // ---------------------------------------------------------------------------
 
   @Override
   public List<TestCaseDTO> parseTests(String code) {
     var safeCode = cleanWrapper(Objects.requireNonNullElse(code, ""));
     var testParts = safeCode.split("@Test");
-
     var tests = Arrays.stream(testParts)
-            .filter(this::isValidTestPart)
-            .map(this::transformToCompleteMethod)
-            .map(testCode -> new TestCaseDTO(testCode, true))
-            .collect(Collectors.toCollection(ArrayList::new));
-
+      .filter(part -> !part.isBlank() && part.contains("void ") && !part.contains(" static "))
+      .map(this::processTestBody)
+      .map(testBody -> new TestCaseDTO(testBody, true))
+      .collect(Collectors.toCollection(ArrayList::new));
     if (tests.isEmpty() && !safeCode.isBlank()) {
-      tests.add(new TestCaseDTO(safeCode, true));
+      if (safeCode.contains("void ") && !safeCode.contains("static ")) {
+        tests.add(new TestCaseDTO(processTestBody(safeCode), true));
+      }
     }
     return tests;
   }
 
-  // --- PRIVATE HELPERS (PROMPTS) ---
-
-  private ModificationPrompt createSignaturePrompt(String content, String instruction) {
-    var systemMessage = """
-            Role: Java Architect.%n\
-            Task: Modify the skeleton/signature based on instructions.%n\
-            CRITICAL RULES:%n\
-            1. OUTPUT CODE ONLY (No conversational text).%n\
-            2. DO NOT IMPLEMENT METHODS. Use dummy bodies: { return 0; } or { return null; } or {}.%n\
-            3. If using Class/Record, include it fully defined.%n\
-            """;
-    var userMessage = "Current Skeleton:%n%s%nInstruction:%n%s".formatted(content, instruction);
-    return new ModificationPrompt(systemMessage.formatted(), userMessage);
-  }
-
-  private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
-    var testsString = String.join("\n// ---\n", context.existingTests());
-    var userMessage = """
-            Signature (includes Helpers if any):%n\
-            %s%n\
-            %n\
-            Existing Tests (MUST PASS):%n\
-            %s%n\
-            %n\
-            Current Code:%n\
-            %s%n\
-            %n\
-            Instruction:%n\
-            %s%n\
-            """.formatted(context.signature(), testsString, content, instruction);
-    return new ModificationPrompt(
-            (IMPLICIT_IMPORTS + "%nTask: Update code. OUTPUT FULL CODE (Helpers + Method). NO OUTER CLASS WRAPPER.").formatted(),
-            userMessage
-    );
-  }
-
-  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
-    var systemMessage = (IMPLICIT_IMPORTS + "%nRole: QA Engineer. Task: Modify JUnit test. Output ONLY the @Test method. USE assertEquals, NOT assert.").formatted();
-    var userMessage = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
-    return new ModificationPrompt(systemMessage, userMessage);
-  }
-
-  private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
-    var methodName = extractMethodName(context.signature());
-    var systemMessage = (IMPLICIT_IMPORTS + """
-            %nRole: QA Engineer.%n\
-            Task: Write EXACTLY ONE new JUnit 5 test method for method '%s'.%n\
-            Output ONLY the @Test method. USE assertEquals(expected, actual).%n\
-            """).formatted(methodName);
-    var userMessage = "Reference Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
-            context.solutionCode(), String.join("\n---\n", context.existingTests()), instruction);
-    return new ModificationPrompt(systemMessage, userMessage);
-  }
-
-  // --- PRIVATE HELPERS (PARSING & FORMATTING) ---
-
-  private boolean isValidTestPart(String part) {
-    return !part.isBlank() && part.contains("void ");
-  }
-
-  private String transformToCompleteMethod(String part) {
-    var methodBody = "@Test\n" + part.trim();
-    methodBody = ASSERT_PATTERN.matcher(methodBody).replaceAll("assertEquals($2, $1);");
-    return balanceBraces(methodBody);
+  private String processTestBody(String rawBody) {
+    var body = "@Test\n" + rawBody.trim();
+    body = ASSERT_EQ_PATTERN.matcher(body).replaceAll("assertEquals($2, $1);");
+    body = ASSERT_TRUE_PATTERN.matcher(body).replaceAll("assertTrue($1);");
+    body = body.replace("ExerciseRunner.", "");
+    return balanceBraces(body);
   }
 
   private String balanceBraces(String code) {
-    var openCount = code.chars().filter(character -> character == '{').count();
-    var closeCount = code.chars().filter(character -> character == '}').count();
+    var openCount = code.chars().filter(ch -> ch == '{').count();
+    var closeCount = code.chars().filter(ch -> ch == '}').count();
     if (closeCount < openCount) {
       return code + "\n}";
     }
     return code;
   }
 
+  // ---------------------------------------------------------------------------
+  // PROMPT HELPERS
+  // ---------------------------------------------------------------------------
+
+  private ModificationPrompt createSignaturePrompt(ExerciseContext context, String currentSignature, String instruction) {
+    var system = (IMPLICIT_IMPORTS + """
+      Role: Java API Designer.%n\
+      Task: Modify ONLY the method signature (name, parameters, return type).%n\
+      %n\
+      CRITICAL RULES:%n\
+      1. DO NOT IMPLEMENT THE LOGIC.%n\
+      2. USE A DUMMY BODY ONLY:%n\
+         - For 'void': use '{}'%n\
+         - For primitives: use '{ return 0; }' or '{ return false; }'%n\
+         - For objects: use '{ return null; }'%n\
+      3. KEEP IT CONCISE: One line per method if possible.%n\
+      %n\
+      EXAMPLE OUTPUT:%n\
+      public static int myMethod(String s) { return 0; }%n\
+      """).formatted();
+    var user = """
+      Context:%n\
+      Description: %s%n\
+      Current Solution: %s%n\
+      %n\
+      Target Signature:%n%s%n\
+      %n\
+      Instruction:%n%s%n\
+      """.formatted(context.description(), context.solutionCode(), currentSignature, instruction);
+    return new ModificationPrompt(system, user);
+  }
+
+  private ModificationPrompt createSolutionPrompt(ExerciseContext context, String content, String instruction) {
+    var system = (IMPLICIT_IMPORTS + "Task: Update solution. RULES: Output FULL CODE, ensure static usage, pass tests.").formatted();
+    var user = "Signature:%n%s%n%nExisting Tests:%n%s%n%nCode:%n%s%n%nInstruction:%n%s".formatted(
+      context.signature(), String.join("\n---\n", context.existingTests()), content, instruction);
+    return new ModificationPrompt(system, user);
+  }
+
+  private ModificationPrompt createTestPrompt(ExerciseContext context, String content, String instruction) {
+    var system = (IMPLICIT_IMPORTS + """
+      Role: QA Engineer. Task: Modify ONE JUnit test.%n\
+      RULES:%n\
+      - Output ONLY @Test method.%n\
+      - CALL STATIC METHODS DIRECTLY (No 'ExerciseRunner.').%n\
+      - EXPLICIT TYPES for collections (No 'var' for empty sets).%n\
+      - USE MUTABLE COLLECTIONS if needed (new ArrayList<>(List.of(...))).%n\
+      """).formatted();
+    var user = formatTestUserPrompt(content, context.solutionCode(), context.existingTests(), instruction);
+    return new ModificationPrompt(system, user);
+  }
+
+  private ModificationPrompt createAddTestPrompt(ExerciseContext context, String instruction) {
+    var methodName = extractMethodName(context.signature());
+    var system = (IMPLICIT_IMPORTS + """
+      Role: QA Engineer.%n\
+      Task: Write EXACTLY ONE JUnit test for '%s'.%n\
+      RULES:%n\
+      - CALL STATIC METHODS DIRECTLY.%n\
+      - EXPLICIT TYPES for empty collections.%n\
+      - USE MUTABLE COLLECTIONS if needed.%n\
+      """).formatted(methodName);
+    var user = "Solution:%n%s%n%nExisting Tests:%n%s%n%nInstruction:%n%s".formatted(
+      context.solutionCode(), String.join("\n---\n", context.existingTests()), instruction);
+    return new ModificationPrompt(system, user);
+  }
+
+  // ---------------------------------------------------------------------------
+  // UTILS
+  // ---------------------------------------------------------------------------
+
   private String formatTestUserPrompt(String target, String solution, List<String> otherTests, String instruction) {
-    var otherTestsString = otherTests.stream()
-            .filter(test -> !test.equals(target))
-            .collect(Collectors.joining("\n---\n"));
-    return "Ref:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(solution, otherTestsString, target, instruction);
+    return "Solution:%n%s%n%nOthers:%n%s%n%nTarget:%n%s%n%nInst:%n%s".formatted(
+      solution,
+      otherTests.stream().filter(t -> !t.equals(target)).collect(Collectors.joining("\n---\n")),
+      target,
+      instruction
+    );
   }
 
   private String extractMethodName(String content) {
-    var matcher = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(content, ""));
-    return matcher.find() ? matcher.group(1) : "method";
+    var m = METHOD_NAME_PATTERN.matcher(Objects.requireNonNullElse(content, ""));
+    return m.find() ? m.group(1) : "method";
   }
 
   private String cleanWrapper(String c) {
-    if (c != null && c.contains("class ") && c.contains("public") && c.indexOf('{') < c.lastIndexOf('}')) {
+    if (c != null && c.contains("class ") && c.indexOf('{') < c.lastIndexOf('}')) {
       return c.substring(c.indexOf('{') + 1, c.lastIndexOf('}')).trim();
     }
     return c == null ? "" : c;

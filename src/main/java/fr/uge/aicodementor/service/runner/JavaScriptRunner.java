@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("JAVASCRIPT")
-@SuppressWarnings("unused") // Justification: Classe injectée via CDI.
 public class JavaScriptRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(JavaScriptRunner.class);
@@ -31,35 +30,37 @@ public class JavaScriptRunner implements LanguageRunner {
 
   private static final Pattern JS_ERROR_PATTERN = Pattern.compile(".*solution\\.js:(\\d+)");
   private static final Pattern FUNC_NAME_PATTERN = Pattern.compile("function\\s+([a-zA-Z0-9_]+)\\s*\\(");
+
   private static final String JS_HARNESS_TEMPLATE = """
-          
-          // --- CUSTOM RUNNER ---
-          function runTest(name, fn) {
-            try {
-              fn();
-              results.push({ name: name, passed: true, msg: 'OK' });
-            } catch (e) {
-              let msg = e.message;
-              if (e.code === 'ERR_ASSERTION' || e.operator) {
-                 msg = `Attendu: ${JSON.stringify(e.expected)}, Reçu: ${JSON.stringify(e.actual)}`;
-              }
-              results.push({ name: name, passed: false, msg: msg });
+    // --- CUSTOM RUNNER ---
+    function runTest(name, fn) {
+        try {
+            fn();
+            results.push({ name: name, passed: true, msg: 'OK' });
+        } catch (e) {
+            let msg = e.message;
+            if (e.code === 'ERR_ASSERTION' || e.operator) {
+                msg = `Attendu: ${JSON.stringify(e.expected)}, Reçu: ${JSON.stringify(e.actual)}`;
             }
-          }
-          """;
-  // FIX: %n\ pour le formatage propre
+            results.push({ name: name, passed: false, msg: msg });
+        }
+    }
+    """;
+
   private static final String JS_TEST_CALL_TEMPLATE = """
-          if (typeof %s === 'function') {%n\
-              runTest('%s', %s);%n\
-          } else {%n\
-              results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });%n\
-          }%n\
-          """;
+    if (typeof %s === 'function') {%n\
+        runTest('%s', %s);%n\
+    } else {%n\
+        results.push({ name: '%s', passed: false, msg: 'Fonction introuvable' });%n\
+    }%n\
+    """;
+
   private static final String JS_FOOTER = """
-          console.log('###RESULT_START###');
-          console.log(JSON.stringify(results));
-          console.log('###RESULT_END###');
-          """;
+    console.log('###RESULT_START###');
+    console.log(JSON.stringify(results));
+    console.log('###RESULT_END###');
+    """;
+
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Override
@@ -69,10 +70,11 @@ public class JavaScriptRunner implements LanguageRunner {
     if (tests.isEmpty()) {
       return new SubmissionResultDTO(false, "ERROR", "Aucun test à exécuter.", List.of());
     }
+
     Path tempDir = null;
     try {
       tempDir = Files.createTempDirectory("aicodementor_js_");
-      return processExecution(tempDir, studentCode, tests);
+      return processExecution(tempDir, cleanScript(studentCode), tests);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return new SubmissionResultDTO(false, "INTERRUPTED", "Exécution interrompue.", List.of());
@@ -84,7 +86,8 @@ public class JavaScriptRunner implements LanguageRunner {
     }
   }
 
-  private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests) throws IOException, InterruptedException {
+  private SubmissionResultDTO processExecution(Path dir, String code, List<TestCase> tests)
+    throws IOException, InterruptedException {
     var generated = prepareFullScript(code, tests);
     var scriptPath = dir.resolve("solution.js");
     Files.writeString(scriptPath, generated.content(), StandardCharsets.UTF_8);
@@ -92,26 +95,23 @@ public class JavaScriptRunner implements LanguageRunner {
     return runNodeProcess(dir, scriptPath, tests, generated.lineOffset(), code.lines().count());
   }
 
-  private SubmissionResultDTO runNodeProcess(Path dir, Path script, List<TestCase> tests, int offset, long studentLines) throws IOException, InterruptedException {
+  private SubmissionResultDTO runNodeProcess(Path dir, Path script, List<TestCase> tests, int offset, long studentLines)
+    throws IOException, InterruptedException {
     Objects.requireNonNull(dir);
-    var log = dir.resolve("run.log").toFile();
-    // FIX NP_NULL: SpotBugs craint que getFileName() soit null. requireNonNull le sécurise.
+    var log = dir.resolve("run.log");
     var pb = new ProcessBuilder("node", Objects.requireNonNull(script.getFileName()).toString());
     pb.directory(dir.toFile());
     pb.redirectErrorStream(true);
-    pb.redirectOutput(log);
-
+    pb.redirectOutput(log.toFile());
     var process = pb.start();
     if (!process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)) {
       process.destroyForcibly();
       return new SubmissionResultDTO(false, "TIMEOUT", "⏱️ Temps écoulé (boucle infinie ?).", List.of());
     }
-
-    if (!log.exists()) {
+    if (!Files.exists(log)) {
       return new SubmissionResultDTO(false, "SYSTEM_ERROR", "Pas de log de sortie JS.", List.of());
     }
-
-    var output = Files.readString(log.toPath(), StandardCharsets.UTF_8);
+    var output = Files.readString(log, StandardCharsets.UTF_8);
     if (!output.contains("###RESULT_START###")) {
       var cleanMsg = cleanJsError(output, offset, studentLines);
       return new SubmissionResultDTO(false, "RUNTIME_ERROR", "Erreur d'exécution JS :\n" + cleanMsg, List.of());
@@ -123,20 +123,16 @@ public class JavaScriptRunner implements LanguageRunner {
     var sb = new StringBuilder();
     sb.append("const assert = require('assert');\nconst results = [];\n\n");
     sb.append("// --- STUDENT CODE ---\n");
-
-    var offset = 4;
-
+    int offset = 4;
     sb.append(code).append("\n\n");
     sb.append("// --- TESTS ---\n");
-    tests.forEach(t -> sb.append(t.getJunitCode()).append("\n"));
-
+    tests.forEach(t -> sb.append(cleanScript(t.getJunitCode())).append("\n"));
     sb.append(JS_HARNESS_TEMPLATE);
-
     tests.stream()
-            .map(t -> extractTestMethodName(t.getJunitCode()))
-            .filter(name -> !"unknown".equals(name))
-            // FIX VA_FORMAT_STRING: %n utilisé dans la template clean
-            .forEach(name -> sb.append(String.format(JS_TEST_CALL_TEMPLATE, name, name, name, name)));
+      .map(t -> extractTestMethodName(t.getJunitCode()))
+      .filter(name -> !"unknown".equals(name))
+      .forEach(name -> sb.append(String.format(JS_TEST_CALL_TEMPLATE, name, name, name, name)));
+
     sb.append(JS_FOOTER);
     return new GeneratedScript(sb.toString(), offset);
   }
@@ -153,19 +149,19 @@ public class JavaScriptRunner implements LanguageRunner {
   }
 
   private String extractJson(String out) {
-    var start = out.indexOf("###RESULT_START###");
-    var end = out.indexOf("###RESULT_END###");
+    int start = out.indexOf("###RESULT_START###");
+    int end = out.indexOf("###RESULT_END###");
     if (start == -1 || end == -1) throw new IllegalArgumentException("Balises JSON introuvables");
     return out.substring(start + 18, end).trim();
   }
 
   private SubmissionResultDTO mapResults(List<RawResult> rawResults, List<TestCase> tests) {
     var map = tests.stream()
-            .collect(Collectors.toMap(
-                    t -> extractTestMethodName(t.getJunitCode()),
-                    t -> t,
-                    (e, _) -> e
-            ));
+      .collect(Collectors.toMap(
+        t -> extractTestMethodName(t.getJunitCode()),
+        t -> t,
+        (e, _) -> e
+      ));
 
     var dtos = rawResults.stream().map(r -> {
       var tc = map.get(r.name());
@@ -174,8 +170,9 @@ public class JavaScriptRunner implements LanguageRunner {
       return new TestResultDTO(id, r.name(), r.passed(), r.msg(), null, code);
     }).toList();
 
-    var success = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
-    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED", success ? "Bravo !" : "Echec.", dtos);
+    boolean success = !dtos.isEmpty() && dtos.stream().allMatch(TestResultDTO::passed);
+    return new SubmissionResultDTO(success, success ? "SUCCESS" : "FAILED",
+      success ? "Bravo !" : "Echec.", dtos);
   }
 
   private String extractTestMethodName(String jsCode) {
@@ -191,7 +188,7 @@ public class JavaScriptRunner implements LanguageRunner {
       var m = JS_ERROR_PATTERN.matcher(line);
       if (m.find()) {
         try {
-          var lineNum = Integer.parseInt(m.group(1)) - offset;
+          int lineNum = Integer.parseInt(m.group(1)) - offset;
           if (lineNum > maxLines) {
             sb.append("⚠️ Il manque probablement une accolade '}' à la fin de votre code.\n");
           } else if (lineNum > 0) {
@@ -214,11 +211,21 @@ public class JavaScriptRunner implements LanguageRunner {
   private void deleteDirectory(Path path) {
     if (path == null) return;
     try (var walk = Files.walk(path)) {
-      walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(f -> {
-        if (!f.delete()) logger.debug("Non supprimé : {}", f);
-      });
+      walk.sorted(Comparator.reverseOrder())
+        .forEach(p -> {
+          try {
+            Files.deleteIfExists(p);
+          } catch (IOException e) {
+            logger.debug("Non supprimé : {}", p, e);
+          }
+        });
     } catch (IOException ignored) {
     }
+  }
+
+  private String cleanScript(String code) {
+    if (code == null) return "";
+    return code.replaceAll("(?i)^script\\s*", "").trim();
   }
 
   private record RawResult(String name, boolean passed, String msg) {

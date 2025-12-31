@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Named("JAVA")
-@SuppressWarnings("unused") // Justification: Classe injectée via CDI.
 public class JavaRunner implements LanguageRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(JavaRunner.class);
@@ -32,48 +31,47 @@ public class JavaRunner implements LanguageRunner {
   private static final Pattern ERROR_PATTERN = Pattern.compile("(?m)^.*?ExerciseRunner\\.java:(\\d+):");
   private static final Pattern METHOD_PATTERN = Pattern.compile("void\\s+(\\w+)\\s*\\(");
   private static final List<String> DEFAULT_IMPORTS = List.of(
-          "import java.util.*;", "import java.util.stream.*;", "import java.util.function.*;",
-          "import java.util.regex.*;", "import java.math.*;", "import java.io.*;",
-          "import java.time.*;", "import java.lang.reflect.*;", "import static java.lang.Math.*;",
-          "import static java.util.Objects.*;", "import static java.util.Arrays.*;",
-          "import static java.util.Collections.*;", "import org.junit.jupiter.api.*;",
-          "import static org.junit.jupiter.api.Assertions.*;", "import org.junit.platform.launcher.*;",
-          "import org.junit.platform.launcher.core.*;", "import org.junit.platform.engine.discovery.*;",
-          "import org.junit.platform.engine.*;"
+    "import java.util.*;", "import java.util.stream.*;", "import java.util.function.*;",
+    "import java.util.regex.*;", "import java.math.*;", "import java.io.*;",
+    "import java.time.*;", "import java.lang.reflect.*;", "import static java.lang.Math.*;",
+    "import static java.util.Objects.*;", "import static java.util.Arrays.*;",
+    "import static java.util.Collections.*;", "import org.junit.jupiter.api.*;",
+    "import static org.junit.jupiter.api.Assertions.*;", "import org.junit.platform.launcher.*;",
+    "import org.junit.platform.launcher.core.*;", "import org.junit.platform.engine.discovery.*;",
+    "import org.junit.platform.engine.*;"
   );
-  // CORRECTION MAJEURE ICI : .replace("\\r", "") ajouté !
   private static final String MAIN_METHOD_TEMPLATE = """
-          public static void main(String[] args) {%n\
-            java.io.PrintStream originalOut = System.out;%n\
-            try {%n\
-                Launcher launcher = LauncherFactory.create();%n\
-                LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()%n\
-                    .selectors(DiscoverySelectors.selectClass(%s.class))%n\
-                    .build();%n\
-                final List<String> jsonResults = new ArrayList<>();%n\
-                launcher.registerTestExecutionListeners(new TestExecutionListener() {%n\
-                    public void executionFinished(TestIdentifier id, TestExecutionResult res) {%n\
-                        if (id.isTest()) {%n\
-                            String name = id.getDisplayName().replace("()", "");%n\
-                            boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;%n\
-                            String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");%n\
-                            if(msg == null) msg = "Erreur null";%n\
-                            String safeMsg = msg.replace("\\"", "\\\\\\"").replace("\\n", " ").replace("\\r", "");%n\
-                            jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}", name, passed, safeMsg));%n\
-                        }%n\
-                    }%n\
-                });%n\
-                launcher.execute(request);%n\
-                originalOut.println("###RESULT_START###");%n\
-                originalOut.println("[");%n\
-                originalOut.println(String.join(",", jsonResults));%n\
-                originalOut.println("]");%n\
-                originalOut.println("###RESULT_END###");%n\
-            } catch (Exception e) {%n\
-                e.printStackTrace(originalOut);%n\
-                System.exit(1);%n\
-            }%n\
-          }%n""";
+    public static void main(String[] args) {%n\
+      java.io.PrintStream originalOut = System.out;%n\
+      try {%n\
+          Launcher launcher = LauncherFactory.create();%n\
+          LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()%n\
+              .selectors(DiscoverySelectors.selectClass(%s.class))%n\
+              .build();%n\
+          final List<String> jsonResults = new ArrayList<>();%n\
+          launcher.registerTestExecutionListeners(new TestExecutionListener() {%n\
+              public void executionFinished(TestIdentifier id, TestExecutionResult res) {%n\
+                  if (id.isTest()) {%n\
+                      String name = id.getDisplayName().replace("()", "");%n\
+                      boolean passed = res.getStatus() == TestExecutionResult.Status.SUCCESSFUL;%n\
+                      String msg = passed ? "OK" : (res.getThrowable().isPresent() ? res.getThrowable().get().getMessage() : "Erreur");%n\
+                      if(msg == null) msg = "Erreur null";%n\
+                      String safeMsg = msg.replace("\\"", "\\\\\\"").replace("\\n", " ").replace("\\r", "");%n\
+                      jsonResults.add(String.format("{\\"name\\":\\"%%s\\", \\"passed\\":%%b, \\"msg\\":\\"%%s\\"}", name, passed, safeMsg));%n\
+                  }%n\
+              }%n\
+          });%n\
+          launcher.execute(request);%n\
+          originalOut.println("###RESULT_START###");%n\
+          originalOut.println("[");%n\
+          originalOut.println(String.join(",", jsonResults));%n\
+          originalOut.println("]");%n\
+          originalOut.println("###RESULT_END###");%n\
+      } catch (Exception e) {%n\
+          e.printStackTrace(originalOut);%n\
+          System.exit(1);%n\
+      }%n\
+    }%n""";
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Override
@@ -168,15 +166,15 @@ public class JavaRunner implements LanguageRunner {
   private void extractImports(String source, Set<String> target) {
     if (source == null) return;
     source.lines().map(String::trim)
-            .filter(l -> l.startsWith("import ") && l.endsWith(";"))
-            .forEach(target::add);
+      .filter(l -> l.startsWith("import ") && l.endsWith(";"))
+      .forEach(target::add);
   }
 
   private void appendBody(StringBuilder sb, String source) {
     if (source == null) return;
     source.lines()
-            .filter(l -> !l.trim().startsWith("package ") && !l.trim().startsWith("import "))
-            .forEach(l -> sb.append(l).append("\n"));
+      .filter(l -> !l.trim().startsWith("package ") && !l.trim().startsWith("import "))
+      .forEach(l -> sb.append(l).append("\n"));
   }
 
   private String cleanLog(String raw, int offset) {
@@ -229,8 +227,8 @@ public class JavaRunner implements LanguageRunner {
 
   private Map<String, TestCase> createTestMap(List<TestCase> tests) {
     return tests.stream()
-            .filter(t -> extractMethodName(t.getJunitCode()) != null)
-            .collect(Collectors.toMap(t -> extractMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
+      .filter(t -> extractMethodName(t.getJunitCode()) != null)
+      .collect(Collectors.toMap(t -> extractMethodName(t.getJunitCode()), t -> t, (e, _) -> e));
   }
 
   private String extractMethodName(String code) {
